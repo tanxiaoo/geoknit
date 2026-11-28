@@ -27,9 +27,8 @@ export function placeOf(entry: ComponentEntry): string {
 export function matches(entry: ComponentEntry, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return [entry.name, entry.category, entry.group, entry.description, entry.ref].some((s) =>
-    s.toLowerCase().includes(q),
-  );
+  const fields = [entry.name, entry.category, entry.group, entry.description, entry.ref];
+  return [...fields, ...(entry.tags ?? [])].some((s) => s.toLowerCase().includes(q));
 }
 
 /** A port a new node should be wired to when dropped from a dragged wire. */

@@ -16,12 +16,12 @@ one tab at a time.
 
 ## Step 1: Shared helpers and search tags
 
-- [ ] `geoknit.helpers.safe_eval` (allowed syntax from SPEC section 1, numbers,
+- [x] `geoknit.helpers.safe_eval` (allowed syntax from SPEC section 1, numbers,
       xarray and pandas operands), `parse_positions`, `parse_coords`,
       `parse_mapping` (`a=b, c=d`)
-- [ ] Header key `tags:` (parser, `GET /api/components`); ribbon search
+- [x] Header key `tags:` (parser, `GET /api/components`); ribbon search
       matches name, tags, tab, group
-- [ ] Helpers vendored on export (existing mechanism: add each new module
+- [x] Helpers vendored on export (existing mechanism: add each new module
       to `VENDOR_FILES` in `core/export.py`)
 
 **Done when** (pytest):

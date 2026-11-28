@@ -310,7 +310,10 @@ print(f"{len(rules)} classes")
 - The rest of the block is YAML after stripping the leading `# `.
 - Keys: `name`, `category` (ribbon tab), `group` (labelled group inside the
   tab; a non-empty scalar), `icon` (below), `description`, `inputs`,
-  `outputs`, `ports` (below), `requires` (pip package names).
+  `outputs`, `ports` (below), `requires` (pip package names), `tags`
+  (optional list of words the ribbon search also matches, e.g.
+  `tags: [select, filter, attribute]`; anything but a list of non-empty
+  strings is a parse error).
 - A port is `name: Type`, or a mapping:
   - inputs: `type` (one type or a list, section 3), optional `access`
     (`item` | `list`, e.g. `values: {type: Number, access: list}`) and
@@ -950,7 +953,8 @@ light theme and are not made from the app; the app's own screenshots are in
   Grasshopper style; search box. The ribbon is built entirely from
   `GET /api/components` (`tabs` and the ordered `components`, Params nodes
   included); the frontend hard-codes no tab, group or order. Search matches
-  names and group names and shows each result's place as "Tab › Group".
+  the name, tab, group, description, reference and `tags:` (ignoring case)
+  and shows each result's place as "Tab › Group".
   Double-clicking empty canvas opens the same search as a popup at the
   cursor.
 - **Project folder (left)**: just the file tree of the project folder.
@@ -1537,10 +1541,11 @@ Details:
 - **`GET /api/components`** answers `{components: [...], tabs: [{name,
   colour, groups: [name, …]}]}`. Each component entry has `ref`, `version`,
   `origin`, `name`, `category`, `group`, `icon`, `description`, `inputs`,
-  `outputs`, `requires`, `settings` (with their form hints) and `editable_ports`
-  (`{inputs, outputs, types, input_types}`, or `null` without `ports:`;
-  `input_types` adds `Any` when the default `types` apply). The Params nodes
-  are in the list too (`origin: "param"`, `version: ""`, `settings: []`,
+  `outputs`, `requires`, `tags` (`[]` without `tags:`), `settings` (with
+  their form hints) and `editable_ports` (`{inputs, outputs, types,
+  input_types}`, or `null` without `ports:`; `input_types` adds `Any` when
+  the default `types` apply). The Params nodes are in the list too
+  (`origin: "param"`, `version: ""`, `settings: []`, `tags: []`,
   `editable_ports: null`, `description: ""`, their `PARAM_ICONS` icon and the
   same port views as header components; the Panel's output has
   `like: data`, the Value List shows the default `Number` output). Entries

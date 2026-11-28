@@ -142,6 +142,7 @@ def param_entry(kind: str) -> dict[str, Any]:
         "inputs": [input_view(p) for p in inputs.values()],
         "outputs": [output_view(p) for p in outputs.values()],
         "requires": [],
+        "tags": [],
         "settings": [],
         "editable_ports": None,
     }

@@ -50,6 +50,8 @@ LINE_LENGTH = 99
 VENDOR_FILES: dict[str, str] = {
     "geoknit.core.types": "core/types.py",
     "geoknit.helpers.breaks": "helpers/breaks.py",
+    "geoknit.helpers.expr": "helpers/expr.py",
+    "geoknit.helpers.parsing": "helpers/parsing.py",
     "geoknit.helpers.raster": "helpers/raster.py",
     "geoknit.helpers.sampling": "helpers/sampling.py",
     "geoknit.helpers.model": "helpers/model.py",

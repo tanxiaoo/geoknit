@@ -79,6 +79,7 @@ line and parses the rest.
 | `outputs` | no | Port name → type, or a mapping with `type` or `like`, and `access`. |
 | `ports` | no | Lets the user add, remove and rename ports in the Settings tab (below). |
 | `requires` | no | pip package names the code needs, e.g. `[scikit-learn]`. |
+| `tags` | no | Other words the ribbon search finds it by, e.g. `[select, filter]`. |
 
 In the ribbon, a pack's groups come after the built-in groups of the same
 tab, in alphabetical order, and components are alphabetical inside a group. A

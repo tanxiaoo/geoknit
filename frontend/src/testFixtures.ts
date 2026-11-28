@@ -26,6 +26,7 @@ function param(
     inputs,
     outputs,
     requires: [],
+    tags: [],
     settings: [],
     editable_ports: null,
   };

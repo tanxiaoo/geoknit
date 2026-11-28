@@ -7,6 +7,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from geoknit.components.registry import default_registry
+from geoknit.server.app import create_app
 from geoknit.server.files import file_tree
 from tests.conftest import SYNTHETIC
 from tests.server.conftest import collect_until_finished, make_client
@@ -77,6 +79,19 @@ def test_components_list_the_library(client: TestClient) -> None:
     assert raster["colour"] == "#0B7A7C" and raster["groups"][0] == "Files"
     assert {s["name"] for s in rec["settings"]} == {"no_match", "dtype"}
     assert next(s for s in rec["settings"] if s["name"] == "dtype")["widget"] == "dropdown"
+
+
+def test_components_list_their_tags(project: Path, trust_file: Path) -> None:
+    user = project / "my-components"
+    (user / "text").mkdir(parents=True)
+    tagged = UPPER.replace("# inputs:", "# tags: [capitals, shout]\n# inputs:")
+    (user / "text" / "upper.py").write_text(tagged, encoding="utf-8")
+    app = create_app(project, registry=default_registry(user, packs=False), trust_file=trust_file)
+    with TestClient(app) as client:
+        comps = {c["ref"]: c for c in client.get("/api/components").json()["components"]}
+    assert comps["user/text/upper"]["tags"] == ["capitals", "shout"]
+    assert comps["builtin/raster/reclassify"]["tags"] == []
+    assert comps["param/slider"]["tags"] == []
 
 
 def test_refused_edits_have_clear_messages(client: TestClient) -> None:

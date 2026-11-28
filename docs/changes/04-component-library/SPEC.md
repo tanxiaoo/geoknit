@@ -90,9 +90,9 @@ the tab is complete. The Geometry rows are component files in
 | Input | Number Slider ✓ | – | Number | + integer mode | `lucide:sliders-horizontal` | 0.1.0 |
 | Input | Boolean Toggle | – | Boolean | | `lucide:toggle-left` | 0.1.0 |
 | Input | Value List | – | Number \| Text | options | `lucide:list` | 0.1.0 |
-| Geometry | Point | x, y: Number, crs: Text | point: Vector | crs="EPSG:4326"; one feature | `gis:point` | 0.1.0 |
-| Geometry | Polyline | coords: Text, crs: Text | line: Vector | coordinates or WKT | `gis:polyline` | 0.1.0 |
-| Geometry | Polygon | coords: Text, crs: Text | polygon: Vector | ring closed automatically; invalid ring → error | `gis:polygon` | 0.1.0 |
+| Geometry | Point ✓ | x, y: Number, crs: Text | point: Vector | crs="EPSG:4326"; one feature | `gis:point` | 0.1.0 |
+| Geometry | Polyline ✓ | coords: Text, crs: Text | line: Vector | coordinates or WKT | `gis:polyline` | 0.1.0 |
+| Geometry | Polygon ✓ | coords: Text, crs: Text | polygon: Vector | ring closed automatically; invalid ring → error | `gis:polygon` | 0.1.0 |
 | Geometry | Bounding Box | xmin, ymin, xmax, ymax: Number, crs: Text | box: Vector | | `gis:bbox` | 0.1.x |
 | Style | Color Swatch | – | Color | | `gis:color` | 0.1.0 |
 | Style | Colormap | – | Colormap | editor in change 03 | `gis:map-legend` | 0.1.0 |
@@ -105,19 +105,19 @@ similar are errors naming the inputs, never `inf`/`nan` passed on silently.
 
 | Group | Component | Inputs | Outputs | Settings / notes | Icon | Release |
 |-------|-----------|--------|---------|------------------|------|---------|
-| Operators | Add | a, b | result: Number | | `lucide:plus` | 0.1.0 |
-| Operators | Subtract | a, b | result | | `lucide:minus` | 0.1.0 |
-| Operators | Multiply | a, b | result | | `lucide:x` | 0.1.0 |
-| Operators | Divide | a, b | result | | `lucide:divide` | 0.1.0 |
+| Operators | Add ✓ | a, b | result: Number | | `lucide:plus` | 0.1.0 |
+| Operators | Subtract ✓ | a, b | result | | `lucide:minus` | 0.1.0 |
+| Operators | Multiply ✓ | a, b | result | | `lucide:x` | 0.1.0 |
+| Operators | Divide ✓ | a, b | result | | `lucide:divide` | 0.1.0 |
 | Operators | Power | a, b | result | | `lucide:superscript` | 0.1.x |
 | Operators | Modulo | a, b | result | | `lucide:percent` | 0.1.x |
-| Compare | Greater Than | a, b | result: Boolean | or_equal=False | `tabler:math-greater` | 0.1.0 |
-| Compare | Less Than | a, b | result: Boolean | or_equal=False | `tabler:math-lower` | 0.1.0 |
-| Compare | Equal | a, b | result: Boolean | tolerance=0 | `lucide:equal` | 0.1.0 |
-| Logic | And | a, b: Boolean | result: Boolean | | `tabler:logic-and` | 0.1.0 |
-| Logic | Or | a, b: Boolean | result: Boolean | | `tabler:logic-or` | 0.1.0 |
-| Logic | Not | a: Boolean | result: Boolean | | `tabler:logic-not` | 0.1.0 |
-| Functions | Expression | editable (Number, Boolean); starts with a, b | result: Number | expression="a * 2 + b"; a Boolean result is an error ("use Greater Than / Equal") | `lucide:variable` | 0.1.0 |
+| Compare | Greater Than ✓ | a, b | result: Boolean | or_equal=False | `tabler:math-greater` | 0.1.0 |
+| Compare | Less Than ✓ | a, b | result: Boolean | or_equal=False | `tabler:math-lower` | 0.1.0 |
+| Compare | Equal ✓ | a, b | result: Boolean | tolerance=0 | `lucide:equal` | 0.1.0 |
+| Logic | And ✓ | a, b: Boolean | result: Boolean | | `tabler:logic-and` | 0.1.0 |
+| Logic | Or ✓ | a, b: Boolean | result: Boolean | | `tabler:logic-or` | 0.1.0 |
+| Logic | Not ✓ | a: Boolean | result: Boolean | | `tabler:logic-not` | 0.1.0 |
+| Functions | Expression ✓ | editable (Number, Boolean); starts with a, b | result: Number | expression="a * 2 + b"; a Boolean result is an error ("use Greater Than / Equal") | `lucide:variable` | 0.1.0 |
 | Functions | Round | x, digits | result | digits=0 | `tabler:number-123` | 0.1.x |
 | Functions | Min / Max | values: Number (list) | min, max: Number | | `tabler:math-max-min` | 0.1.x |
 | Functions | Remap | x, from_min, from_max, to_min, to_max | result | clamp=False | `lucide:scaling` | 0.1.x |
@@ -130,14 +130,14 @@ section 4). Before anything is wired, such an output is `Any`.
 
 | Group | Component | Inputs | Outputs | Settings / notes | Icon | Release |
 |-------|-----------|--------|---------|------------------|------|---------|
-| List | List Item | items: Any (list), index: Number | item: like items | negative index from the end; wrap=False; out of range → error | `tabler:list-search` | 0.1.0 |
-| List | List Length | items: Any (list) | length: Number | | `lucide:tally-5` | 0.1.0 |
-| List | Sort List | items: Any (list) | sorted: like items (list) | reverse=False; Numbers and Text only, else error | `lucide:arrow-down-wide-narrow` | 0.1.0 |
+| List | List Item ✓ | items: Any (list), index: Number | item: like items | negative index from the end; wrap=False; out of range → error | `tabler:list-search` | 0.1.0 |
+| List | List Length ✓ | items: Any (list) | length: Number | | `lucide:tally-5` | 0.1.0 |
+| List | Sort List ✓ | items: Any (list) | sorted: like items (list) | reverse=False; Numbers and Text only, else error | `lucide:arrow-down-wide-narrow` | 0.1.0 |
 | List | Reverse List | items (list) | reversed: like items (list) | | `lucide:arrow-down-up` | 0.1.x |
-| List | Series | start, step, count: Number | values: Number (list) | | `lucide:list-ordered` | 0.1.0 |
+| List | Series ✓ | start, step, count: Number | values: Number (list) | | `lucide:list-ordered` | 0.1.0 |
 | List | Merge Lists | items: Any (list) | merged: like items (list) | the list input already merges; this names it for readability | `lucide:list-plus` | 0.1.x |
 | Text | Concatenate | parts: Text (list) | text: Text | separator="" | `lucide:whole-word` | 0.1.x |
-| Text | Format | editable (Text, Number); starts with a | text: Text | template="{a}_{b}.tif" | `lucide:text-cursor-input` | 0.1.0 |
+| Text | Format ✓ | editable (Text, Number); starts with a | text: Text | template="{a}_{b}.tif" | `lucide:text-cursor-input` | 0.1.0 |
 | Text | Split Text | text: Text | parts: Text (list) | separator="," ; strip=True | `lucide:square-split-horizontal` | 0.1.x |
 
 ## 5. Table
@@ -147,21 +147,21 @@ stated.
 
 | Group | Component | Inputs | Outputs | Settings / notes | Icon | Release |
 |-------|-----------|--------|---------|------------------|------|---------|
-| Files | Read Table | path: Text | table: Table | CSV/TSV (separator sniffed) and Parquet; another extension → error naming them (no XLSX: it would need `openpyxl`) | `tabler:table-import` | 0.1.0 |
-| Files | Write Table | table: [Table, Vector], path: Text (`file: write`) | file: Text | format from extension (.csv, .tsv, .parquet); a Vector writes its attributes plus WKT `geometry` to CSV/TSV, and GeoParquet to .parquet | `tabler:table-export` | 0.1.0 |
-| Rows | Add Row | data, values: Text, geometry: Vector (optional) | added | values as `name=value; name=value`; types follow the columns; a Vector needs `geometry` (its first feature) | `tabler:row-insert-bottom` | 0.1.0 |
-| Rows | Delete Rows | data, rows: Text | remaining | positions/ranges (section 1) | `tabler:row-remove` | 0.1.0 |
-| Rows | Select Rows | data, where: Text | selected | expression, e.g. `cls == 3 and IMD > 50`; invert=False; logs kept/total | `gis:search-attribtues` | 0.1.0 |
-| Rows | Sort Rows | data, by: Text | sorted | `"IMD, -area"` (`-` = descending) | `lucide:arrow-up-narrow-wide` | 0.1.0 |
+| Files | Read Table ✓ | path: Text | table: Table | CSV/TSV (separator sniffed) and Parquet; another extension → error naming them (no XLSX: it would need `openpyxl`) | `tabler:table-import` | 0.1.0 |
+| Files | Write Table ✓ | table: [Table, Vector], path: Text (`file: write`) | file: Text | format from extension (.csv, .tsv, .parquet); a Vector writes its attributes plus WKT `geometry` to CSV/TSV, and GeoParquet to .parquet | `tabler:table-export` | 0.1.0 |
+| Rows | Add Row ✓ | data, values: Text, geometry: Vector (optional) | added | values as `name=value; name=value`; types follow the columns; a Vector needs `geometry` (its first feature) | `tabler:row-insert-bottom` | 0.1.0 |
+| Rows | Delete Rows ✓ | data, rows: Text | remaining | positions/ranges (section 1) | `tabler:row-remove` | 0.1.0 |
+| Rows | Select Rows ✓ | data, where: Text | selected | expression, e.g. `cls == 3 and IMD > 50`; invert=False; logs kept/total | `gis:search-attribtues` | 0.1.0 |
+| Rows | Sort Rows ✓ | data, by: Text | sorted | `"IMD, -area"` (`-` = descending) | `lucide:arrow-up-narrow-wide` | 0.1.0 |
 | Rows | Sample Rows | data, n, seed | sampled | fraction=None overrides n | `lucide:dice-5` | 0.1.x |
-| Columns | Select Columns | data, columns: Text | selected | `"a, b"`; geometry always kept | `lucide:columns-3` | 0.1.0 |
-| Columns | Add Column | data, name: Text, expression: Text | added | expression over columns; replaces a column of the same name only with replace=True | `tabler:column-insert-right` | 0.1.0 |
+| Columns | Select Columns ✓ | data, columns: Text | selected | `"a, b"`; geometry always kept | `lucide:columns-3` | 0.1.0 |
+| Columns | Add Column ✓ | data, name: Text, expression: Text | added | expression over columns; replaces a column of the same name only with replace=True | `tabler:column-insert-right` | 0.1.0 |
 | Columns | Rename Columns | data, mapping: Text | renamed | `"old=new, old2=new2"` | `lucide:replace` | 0.1.x |
 | Columns | Delete Columns | data, columns: Text | remaining | | `tabler:column-remove` | 0.1.x |
-| Combine | Join | data, other: Table, on: Text | joined | how="left" (left \| inner); `"id"` or `"left_id=right_id"`; duplicate names get `_other` | `lucide:merge` | 0.1.0 |
+| Combine | Join ✓ | data, other: Table, on: Text | joined | how="left" (left \| inner); `"id"` or `"left_id=right_id"`; duplicate names get `_other` | `lucide:merge` | 0.1.0 |
 | Combine | Merge Rows | tables: [Table, Vector] (list) | merged: like tables | same type required; Vectors reprojected to the first CRS | `lucide:between-horizontal-end` | 0.1.x |
 | Combine | Group & Summarize | data, by: Text, summary: Text | table: Table | `"IMD=mean, n=count"`; functions count sum mean median min max std | `lucide:group` | 0.1.x |
-| Convert | Attributes | vector: Vector | table: Table | add_xy=False (centroid x/y columns) | `lucide:table` | 0.1.0 |
+| Convert | Attributes ✓ | vector: Vector | table: Table | add_xy=False (centroid x/y columns) | `lucide:table` | 0.1.0 |
 | Convert | Table to Points | table: Table, x: Text, y: Text, crs: Text | points: Vector | rows with missing x/y dropped and counted | `gis:pois` | 0.1.x |
 
 ## 6. Vector

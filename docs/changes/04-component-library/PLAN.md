@@ -33,10 +33,10 @@ one tab at a time.
 
 ## Step 2: Params geometry, Maths, Sets (0.1.0 rows)
 
-- [ ] Point, Polyline, Polygon
-- [ ] Add, Subtract, Multiply, Divide; Greater Than, Less Than, Equal; And,
+- [x] Point, Polyline, Polygon
+- [x] Add, Subtract, Multiply, Divide; Greater Than, Less Than, Equal; And,
       Or, Not; Expression (editable ports)
-- [ ] List Item, List Length, Sort List, Series; Format (editable ports)
+- [x] List Item, List Length, Sort List, Series; Format (editable ports)
 
 **Done when:**
 - pytest per component, including: Divide by 0 errors; Expression with a
@@ -48,7 +48,7 @@ one tab at a time.
 
 ## Step 3: Table (0.1.0 rows)
 
-- [ ] Read Table, Write Table (CSV/TSV and Parquet; no XLSX); Add Row,
+- [x] Read Table, Write Table (CSV/TSV and Parquet; no XLSX); Add Row,
       Delete Rows, Select Rows, Sort Rows; Select Columns, Add Column; Join;
       Attributes
 

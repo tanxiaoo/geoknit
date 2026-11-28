@@ -139,14 +139,16 @@ def parse_geometry(text: str, kind: str) -> Any:
     return Polygon(points)
 
 
-def parse_mapping(text: str) -> dict[str, str]:
+def parse_mapping(text: str, separator: str = ",") -> dict[str, str]:
     """``"a=b, c=d"`` → ``{"a": "b", "c": "d"}`` (spaces around items are dropped).
 
-    Raises ``ValueError`` naming an item without ``=``, with an empty name, or
+    ``separator`` splits the items (Add Row uses ``";"``, so values may hold
+    commas). A value is everything after the first ``=``. Raises
+    ``ValueError`` naming an item without ``=``, with an empty name, or
     repeating a name.
     """
     out: dict[str, str] = {}
-    for raw in text.split(","):
+    for raw in text.split(separator):
         item = raw.strip()
         if not item:
             continue

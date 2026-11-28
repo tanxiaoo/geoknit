@@ -9,9 +9,26 @@
 
 Params:
   Input: [param/text, param/number, param/slider, param/toggle, param/value_list]
-  # Change 04's Geometry group (builtin/params/*) goes here.
+  Geometry: [builtin/params/point, builtin/params/polyline, builtin/params/polygon]
   Style: [param/color, param/colormap]
   Inspect: [param/panel]
+
+Maths:
+  Operators: [builtin/maths/add, builtin/maths/subtract, builtin/maths/multiply, builtin/maths/divide]
+  Compare: [builtin/maths/greater_than, builtin/maths/less_than, builtin/maths/equal]
+  Logic: [builtin/maths/and, builtin/maths/or, builtin/maths/not]
+  Functions: [builtin/maths/expression]
+
+Sets:
+  List: [builtin/sets/list_item, builtin/sets/list_length, builtin/sets/sort_list, builtin/sets/series]
+  Text: [builtin/sets/format]
+
+Table:
+  Files: [builtin/table/read_table, builtin/table/write_table]
+  Rows: [builtin/table/add_row, builtin/table/delete_rows, builtin/table/select_rows, builtin/table/sort_rows]
+  Columns: [builtin/table/select_columns, builtin/table/add_column]
+  Combine: [builtin/table/join]
+  Convert: [builtin/table/attributes]
 
 Vector:
   Files: [builtin/vector/read_vector, builtin/vector/write_vector]

@@ -21,7 +21,7 @@ test("the Raster tab shows its groups in layout order", async ({ page }) => {
   // tabs in the fixed order (allTextContents does not wait: wait for the ribbon first)
   await expect(page.getByTestId("tab-Raster")).toBeVisible();
   const names = await page.locator(".gk-tab").allTextContents();
-  expect(names.slice(0, 3)).toEqual(["Params", "Vector", "Raster"]);
+  expect(names.slice(0, 6)).toEqual(["Params", "Maths", "Sets", "Table", "Vector", "Raster"]);
 
   await page.getByTestId("tab-Raster").click();
   await expect(page.locator(".gk-ribbon-group-label")).toHaveText(["Files", "Bands", "Calculate", "Extent"]);

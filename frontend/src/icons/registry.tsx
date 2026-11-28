@@ -10,22 +10,35 @@
 
 import { useEffect, useState, type ComponentType } from "react";
 import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
   Calculator,
   Code,
+  Columns3,
+  Divide,
+  Equal,
   Grid2x2Check,
   Hash,
   List,
+  ListOrdered,
+  Merge,
+  Minus,
+  Plus,
   Rainbow,
   Sigma,
   SlidersHorizontal,
   StickyNote,
   SunMoon,
   Table,
+  Tally5,
   Target,
+  TextCursorInput,
   ToggleRight,
   Trees,
   Type,
+  Variable,
   WandSparkles,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { componentIconUrl } from "../api";
@@ -40,12 +53,27 @@ import gisMapLegend from "./vendor/gis/map-legend.svg?raw";
 import gisMosaic from "./vendor/gis/mosaic.svg?raw";
 import gisMultipoint from "./vendor/gis/multipoint.svg?raw";
 import gisPoiInfo from "./vendor/gis/poi-info.svg?raw";
+import gisPoint from "./vendor/gis/point.svg?raw";
+import gisPolygon from "./vendor/gis/polygon.svg?raw";
 import gisPolygonPt from "./vendor/gis/polygon-pt.svg?raw";
+import gisPolyline from "./vendor/gis/polyline.svg?raw";
 import gisProjGeo from "./vendor/gis/proj-geo.svg?raw";
+import gisSearchAttribtues from "./vendor/gis/search-attribtues.svg?raw";
 import gisSelectExtent from "./vendor/gis/select-extent.svg?raw";
 import gisSnap from "./vendor/gis/snap.svg?raw";
 import gisSplit from "./vendor/gis/split.svg?raw";
 import tablerBrandPython from "./vendor/tabler/brand-python.svg?raw";
+import tablerColumnInsertRight from "./vendor/tabler/column-insert-right.svg?raw";
+import tablerListSearch from "./vendor/tabler/list-search.svg?raw";
+import tablerLogicAnd from "./vendor/tabler/logic-and.svg?raw";
+import tablerLogicNot from "./vendor/tabler/logic-not.svg?raw";
+import tablerLogicOr from "./vendor/tabler/logic-or.svg?raw";
+import tablerMathGreater from "./vendor/tabler/math-greater.svg?raw";
+import tablerMathLower from "./vendor/tabler/math-lower.svg?raw";
+import tablerRowInsertBottom from "./vendor/tabler/row-insert-bottom.svg?raw";
+import tablerRowRemove from "./vendor/tabler/row-remove.svg?raw";
+import tablerTableExport from "./vendor/tabler/table-export.svg?raw";
+import tablerTableImport from "./vendor/tabler/table-import.svg?raw";
 
 export interface IconProps {
   size?: number;
@@ -111,28 +139,56 @@ export const ICONS: Record<string, IconEntry> = Object.fromEntries(
     gis("mosaic", gisMosaic),
     gis("multipoint", gisMultipoint),
     gis("poi-info", gisPoiInfo),
+    gis("point", gisPoint),
+    gis("polygon", gisPolygon),
     gis("polygon-pt", gisPolygonPt),
+    gis("polyline", gisPolyline),
     gis("proj-geo", gisProjGeo),
+    gis("search-attribtues", gisSearchAttribtues),
     gis("select-extent", gisSelectExtent),
     gis("snap", gisSnap),
     gis("split", gisSplit),
+    lucide("arrow-down-wide-narrow", ArrowDownWideNarrow),
+    lucide("arrow-up-narrow-wide", ArrowUpNarrowWide),
     lucide("calculator", Calculator),
     lucide("code", Code),
+    lucide("columns-3", Columns3),
+    lucide("divide", Divide),
+    lucide("equal", Equal),
     lucide("grid-2x2-check", Grid2x2Check),
     lucide("hash", Hash),
     lucide("list", List),
+    lucide("list-ordered", ListOrdered),
+    lucide("merge", Merge),
+    lucide("minus", Minus),
+    lucide("plus", Plus),
     lucide("rainbow", Rainbow),
     lucide("sigma", Sigma),
     lucide("sliders-horizontal", SlidersHorizontal),
     lucide("sticky-note", StickyNote),
     lucide("sun-moon", SunMoon),
     lucide("table", Table),
+    lucide("tally-5", Tally5),
     lucide("target", Target),
+    lucide("text-cursor-input", TextCursorInput),
     lucide("toggle-right", ToggleRight),
     lucide("trees", Trees),
     lucide("type", Type),
+    lucide("variable", Variable),
     lucide("wand-sparkles", WandSparkles),
+    lucide("x", X),
     tabler("brand-python", tablerBrandPython),
+    tabler("column-insert-right", tablerColumnInsertRight),
+    tabler("list-search", tablerListSearch),
+    tabler("logic-and", tablerLogicAnd),
+    tabler("logic-not", tablerLogicNot),
+    tabler("logic-or", tablerLogicOr),
+    tabler("math-greater", tablerMathGreater),
+    tabler("math-lower", tablerMathLower),
+    tabler("row-insert-bottom", tablerRowInsertBottom),
+    tabler("row-remove", tablerRowRemove),
+    tabler("table-export", tablerTableExport),
+    tabler("table-import", tablerTableImport),
   ].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
 );
 

@@ -74,3 +74,8 @@ def test_mapping() -> None:
         parse_mapping("=b")
     with pytest.raises(ValueError, match='"a" is given twice'):
         parse_mapping("a=1, a=2")
+
+
+def test_mapping_with_another_separator() -> None:
+    assert parse_mapping("name=b, c; n = 2;", separator=";") == {"name": "b, c", "n": "2"}
+    assert parse_mapping("expr=a=b", separator=";") == {"expr": "a=b"}

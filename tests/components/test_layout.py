@@ -99,7 +99,8 @@ def test_tabs_groups_and_order_of_the_builtins(builtins: Registry) -> None:
     lib = library(builtins.entries())
     tabs = {t["name"]: t for t in lib["tabs"]}
     assert list(tabs) == [
-        "Params", "Vector", "Raster", "Sampling", "Model", "Validation", "Display", "Script",
+        "Params", "Maths", "Sets", "Table", "Vector", "Raster", "Sampling", "Model",
+        "Validation", "Display", "Script",
     ]  # fmt: skip
     assert tabs["Raster"] == {
         "name": "Raster",
@@ -107,16 +108,22 @@ def test_tabs_groups_and_order_of_the_builtins(builtins: Registry) -> None:
         "groups": ["Files", "Bands", "Calculate", "Extent"],
     }
     assert tabs["Sampling"]["colour"] == "#B45309"
-    assert tabs["Params"]["groups"] == ["Input", "Style", "Inspect"]
+    assert tabs["Table"]["groups"] == ["Files", "Rows", "Columns", "Combine", "Convert"]
+    assert tabs["Params"]["groups"] == ["Input", "Geometry", "Style", "Inspect"]
+    assert tabs["Maths"]["groups"] == ["Operators", "Compare", "Logic", "Functions"]
+    assert tabs["Sets"]["groups"] == ["List", "Text"]
     # Change 03, section 1: Map Layer and Map Viewer (node id kept) in Display.
     assert tabs["Display"] == {"name": "Display", "colour": "#A21CAF", "groups": ["Style", "Map"]}
     refs = [c["ref"] for c in lib["components"]]
-    assert refs[:8] == [
+    assert refs[:11] == [
         "param/text",
         "param/number",
         "param/slider",
         "param/toggle",
         "param/value_list",
+        "builtin/params/point",
+        "builtin/params/polyline",
+        "builtin/params/polygon",
         "param/color",
         "param/colormap",
         "param/panel",

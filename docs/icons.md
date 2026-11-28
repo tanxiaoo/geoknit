@@ -25,25 +25,53 @@ Sets, in the order GeoKnit chooses from them: [Font-GIS](https://github.com/Vigl
 | <img src="icons/gis-mosaic.svg" width="24" height="24" alt=""> | `gis:mosaic` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-multipoint.svg" width="24" height="24" alt=""> | `gis:multipoint` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-poi-info.svg" width="24" height="24" alt=""> | `gis:poi-info` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-point.svg" width="24" height="24" alt=""> | `gis:point` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-polygon.svg" width="24" height="24" alt=""> | `gis:polygon` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-polygon-pt.svg" width="24" height="24" alt=""> | `gis:polygon-pt` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-polyline.svg" width="24" height="24" alt=""> | `gis:polyline` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-proj-geo.svg" width="24" height="24" alt=""> | `gis:proj-geo` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-search-attribtues.svg" width="24" height="24" alt=""> | `gis:search-attribtues` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-select-extent.svg" width="24" height="24" alt=""> | `gis:select-extent` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-snap.svg" width="24" height="24" alt=""> | `gis:snap` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-split.svg" width="24" height="24" alt=""> | `gis:split` | Font-GIS (CC BY 4.0) |
+| <img src="icons/lucide-arrow-down-wide-narrow.svg" width="24" height="24" alt=""> | `lucide:arrow-down-wide-narrow` | Lucide (ISC) |
+| <img src="icons/lucide-arrow-up-narrow-wide.svg" width="24" height="24" alt=""> | `lucide:arrow-up-narrow-wide` | Lucide (ISC) |
 | <img src="icons/lucide-calculator.svg" width="24" height="24" alt=""> | `lucide:calculator` | Lucide (ISC) |
 | <img src="icons/lucide-code.svg" width="24" height="24" alt=""> | `lucide:code` | Lucide (ISC) |
+| <img src="icons/lucide-columns-3.svg" width="24" height="24" alt=""> | `lucide:columns-3` | Lucide (ISC) |
+| <img src="icons/lucide-divide.svg" width="24" height="24" alt=""> | `lucide:divide` | Lucide (ISC) |
+| <img src="icons/lucide-equal.svg" width="24" height="24" alt=""> | `lucide:equal` | Lucide (ISC) |
 | <img src="icons/lucide-grid-2x2-check.svg" width="24" height="24" alt=""> | `lucide:grid-2x2-check` | Lucide (ISC) |
 | <img src="icons/lucide-hash.svg" width="24" height="24" alt=""> | `lucide:hash` | Lucide (ISC) |
 | <img src="icons/lucide-list.svg" width="24" height="24" alt=""> | `lucide:list` | Lucide (ISC) |
+| <img src="icons/lucide-list-ordered.svg" width="24" height="24" alt=""> | `lucide:list-ordered` | Lucide (ISC) |
+| <img src="icons/lucide-merge.svg" width="24" height="24" alt=""> | `lucide:merge` | Lucide (ISC) |
+| <img src="icons/lucide-minus.svg" width="24" height="24" alt=""> | `lucide:minus` | Lucide (ISC) |
+| <img src="icons/lucide-plus.svg" width="24" height="24" alt=""> | `lucide:plus` | Lucide (ISC) |
 | <img src="icons/lucide-rainbow.svg" width="24" height="24" alt=""> | `lucide:rainbow` | Lucide (ISC) |
 | <img src="icons/lucide-sigma.svg" width="24" height="24" alt=""> | `lucide:sigma` | Lucide (ISC) |
 | <img src="icons/lucide-sliders-horizontal.svg" width="24" height="24" alt=""> | `lucide:sliders-horizontal` | Lucide (ISC) |
 | <img src="icons/lucide-sticky-note.svg" width="24" height="24" alt=""> | `lucide:sticky-note` | Lucide (ISC) |
 | <img src="icons/lucide-sun-moon.svg" width="24" height="24" alt=""> | `lucide:sun-moon` | Lucide (ISC) |
 | <img src="icons/lucide-table.svg" width="24" height="24" alt=""> | `lucide:table` | Lucide (ISC) |
+| <img src="icons/lucide-tally-5.svg" width="24" height="24" alt=""> | `lucide:tally-5` | Lucide (ISC) |
 | <img src="icons/lucide-target.svg" width="24" height="24" alt=""> | `lucide:target` | Lucide (ISC) |
+| <img src="icons/lucide-text-cursor-input.svg" width="24" height="24" alt=""> | `lucide:text-cursor-input` | Lucide (ISC) |
 | <img src="icons/lucide-toggle-right.svg" width="24" height="24" alt=""> | `lucide:toggle-right` | Lucide (ISC) |
 | <img src="icons/lucide-trees.svg" width="24" height="24" alt=""> | `lucide:trees` | Lucide (ISC) |
 | <img src="icons/lucide-type.svg" width="24" height="24" alt=""> | `lucide:type` | Lucide (ISC) |
+| <img src="icons/lucide-variable.svg" width="24" height="24" alt=""> | `lucide:variable` | Lucide (ISC) |
 | <img src="icons/lucide-wand-sparkles.svg" width="24" height="24" alt=""> | `lucide:wand-sparkles` | Lucide (ISC) |
+| <img src="icons/lucide-x.svg" width="24" height="24" alt=""> | `lucide:x` | Lucide (ISC) |
 | <img src="icons/tabler-brand-python.svg" width="24" height="24" alt=""> | `tabler:brand-python` | Tabler Icons (MIT) |
+| <img src="icons/tabler-column-insert-right.svg" width="24" height="24" alt=""> | `tabler:column-insert-right` | Tabler Icons (MIT) |
+| <img src="icons/tabler-list-search.svg" width="24" height="24" alt=""> | `tabler:list-search` | Tabler Icons (MIT) |
+| <img src="icons/tabler-logic-and.svg" width="24" height="24" alt=""> | `tabler:logic-and` | Tabler Icons (MIT) |
+| <img src="icons/tabler-logic-not.svg" width="24" height="24" alt=""> | `tabler:logic-not` | Tabler Icons (MIT) |
+| <img src="icons/tabler-logic-or.svg" width="24" height="24" alt=""> | `tabler:logic-or` | Tabler Icons (MIT) |
+| <img src="icons/tabler-math-greater.svg" width="24" height="24" alt=""> | `tabler:math-greater` | Tabler Icons (MIT) |
+| <img src="icons/tabler-math-lower.svg" width="24" height="24" alt=""> | `tabler:math-lower` | Tabler Icons (MIT) |
+| <img src="icons/tabler-row-insert-bottom.svg" width="24" height="24" alt=""> | `tabler:row-insert-bottom` | Tabler Icons (MIT) |
+| <img src="icons/tabler-row-remove.svg" width="24" height="24" alt=""> | `tabler:row-remove` | Tabler Icons (MIT) |
+| <img src="icons/tabler-table-export.svg" width="24" height="24" alt=""> | `tabler:table-export` | Tabler Icons (MIT) |
+| <img src="icons/tabler-table-import.svg" width="24" height="24" alt=""> | `tabler:table-import` | Tabler Icons (MIT) |

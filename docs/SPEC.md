@@ -337,7 +337,7 @@ print(f"{len(rules)} classes")
   the file name of its SVG in the Font-GIS sources without the code-point
   prefix (`uEA85-map-legend.svg` → `gis:map-legend`, the same as its
   `fg-map-legend` CSS class); Lucide and Tabler use their kebab-case names
-  (`lucide:grid-2x2-check`, `tabler:brand-python`). `docs/icons.md` lists
+  (`lucide:table-2`, `tabler:table-import`). `docs/icons.md` lists
   every available name with a preview.
 - a relative `.svg` path, resolved against the component file. It must stay
   inside the folder the component was loaded from (the pack folder, the user
@@ -852,6 +852,47 @@ An output cannot share its name with an input (section 4), so components
 that return a changed copy name their output after the result (`clipped`,
 `selected`, `reprojected`).
 
+Rules shared by the built-ins:
+
+- **Expressions.** Maths › Expression, Raster Calculator, Table › Add Column
+  and Select Rows evaluate a short expression with one evaluator,
+  `geoknit.helpers.safe_eval(expression, names)`. It parses with `ast` and
+  allows only numbers, strings, `True/False/None`, the given names,
+  `+ - * / // % **`, comparisons (also chained), `and or not`, `&` `|` `~`
+  (element-wise on rasters and columns), parentheses, subscripts on names
+  (`a[1]`, `a["B8"]`), and the functions `abs round min max sqrt exp log
+  log10 sin cos tan floor ceil clip where isnan` plus `pi` and `e`
+  (`EXPR_FUNCTIONS`). Anything else (attributes, imports, lambdas, other
+  calls, unknown names) is an error naming the offending part. The names are
+  the component's inputs, which the user adds and renames (editable ports,
+  section 4), so the code calls `safe_eval(expression, INPUTS)`; Format calls
+  `template.format(**INPUTS)`. Table expressions (`table_eval`) use the
+  columns as names, and any column in backticks (`` `land cover` == 2 ``);
+  `geometry` is not a name. The evaluator is vendored on export with the
+  other helpers (section 10).
+- **CRS.** A component that combines two Vectors, or a Vector and a Raster,
+  reprojects the second to the CRS of the first and logs one line saying so
+  (`match_crs`). Distances and areas (Buffer, Random Points in Polygon
+  `min_distance`) are in CRS units; on a geographic CRS (degrees) they stop
+  with "reproject to a projected CRS first (e.g. EPSG:32632)"
+  (`require_projected`).
+- **Positions.** Delete Rows and similar take `"0, 3, 5-9"`: positions
+  counted from 0, `a-b` inclusive, negative counted from the end
+  (`parse_positions`).
+- **Coordinates.** Polyline and Polygon take `"x y, x y, …"` (a comma
+  between points, a space or `;` inside a point), or WKT when the text
+  starts with a letter (`POLYGON((…))`) (`parse_coords`, `parse_geometry`).
+- **Vectors as tables.** Table tools take `data: {type: [Table, Vector]}` and
+  return `{like: data}`: a Vector stays a Vector with its geometry column and
+  CRS untouched. A column operation never touches `geometry`, and selecting
+  columns always keeps it.
+- **Maths** works on Numbers (and Booleans where noted). Division by zero, a
+  non-finite result and similar are errors naming the inputs, never `inf` or
+  `nan` passed on silently.
+- **Sets.** `items: {type: Any, access: list}` takes wires of any one type;
+  an output `{like: items}` then has that type (a List Item of Rasters is a
+  Raster), and wires of different types are refused (section 3).
+
 Components are listed by tab and group, in ribbon order
 (`builtin/_layout.yaml`, section 4).
 
@@ -862,15 +903,53 @@ Components are listed by tab and group, in ribbon order
 | Params › Input | Number Slider | – | Number | min, max, step, value, integer |
 | Params › Input | Boolean Toggle | – | Boolean | value; click toggles |
 | Params › Input | Value List | – | Number or Text (from its options) | options (label, value), the chosen value |
+| Params › Geometry | Point | x, y: Number, crs: Text | point: Vector | crs="EPSG:4326" (x = longitude, y = latitude); one feature |
+| Params › Geometry | Polyline | coords: Text, crs: Text | line: Vector | coordinates or WKT; crs="EPSG:4326" |
+| Params › Geometry | Polygon | coords: Text, crs: Text | polygon: Vector | coordinates or WKT; the ring is closed automatically; an invalid ring is an error; crs="EPSG:4326" |
 | Params › Style | Color Swatch | – | Color | value (hex) |
 | Params › Style | Colormap | – | Colormap | value; double-click opens the Colormap editor (section 8) |
 | Params › Inspect | Panel | data: Any | data: `{like: data}` (pass-through) | shows the Panel viewer (section 8); yellow, resizable |
+| Maths › Operators | Add | a, b: Number | result: Number | a=0, b=0 (unwired inputs) |
+| Maths › Operators | Subtract | a, b: Number | result: Number | a − b |
+| Maths › Operators | Multiply | a, b: Number | result: Number | |
+| Maths › Operators | Divide | a, b: Number | result: Number | b = 0 is an error ("cannot divide by zero") |
+| Maths › Compare | Greater Than | a, b: Number | result: Boolean | or_equal=False; NaN is an error |
+| Maths › Compare | Less Than | a, b: Number | result: Boolean | or_equal=False |
+| Maths › Compare | Equal | a, b: Number | result: Boolean | tolerance=0 (largest difference still equal) |
+| Maths › Logic | And | a, b: Boolean | result: Boolean | |
+| Maths › Logic | Or | a, b: Boolean | result: Boolean | |
+| Maths › Logic | Not | a: Boolean | result: Boolean | |
+| Maths › Functions | Expression | editable (Number, Boolean); starts with a, b | result: Number | `ports: {inputs: editable}`; expression="a * 2 + b" (`safe_eval` over `INPUTS`); a Boolean result is an error ("use Greater Than / Equal") |
+| Sets › List | List Item | items: Any (list), index: Number | item: `{like: items}` | index=0, negative counts from the end; wrap=False; out of range is an error |
+| Sets › List | List Length | items: Any (list) | length: Number | |
+| Sets › List | Sort List | items: Any (list) | sorted: `{like: items}` (list) | reverse=False; Numbers or Text only (not mixed), else an error |
+| Sets › List | Series | start, step, count: Number | values: Number (list) | start=0, step=1, count=10 |
+| Sets › Text | Format | editable (Text, Number); starts with a | text: Text | `ports: {inputs: editable}`; template="{a}_{b}.tif" (`template.format(**INPUTS)`); a name with no input is an error naming the inputs |
+| Table › Files | Read Table | path: Text | table: Table | CSV/TSV (separator sniffed) and Parquet; another extension is an error naming them (no XLSX) |
+| Table › Files | Write Table | table: Table \| Vector, path: Text (`file: write`) | file: Text | format from the extension (.csv, .tsv, .parquet); a Vector writes its attributes plus a WKT `geometry` column to CSV/TSV, and GeoParquet to .parquet |
+| Table › Rows | Add Row | data: Table \| Vector, values: Text, geometry: Vector (optional) | added: `{like: data}` | values as `name=value; name=value`, typed like the columns; a Vector needs `geometry` (its first feature) |
+| Table › Rows | Delete Rows | data, rows: Text | remaining: `{like: data}` | positions and ranges (`"0, 3, 5-9"`, see above) |
+| Table › Rows | Select Rows | data, where: Text | selected: `{like: data}` | an expression over the columns, e.g. `cls == 3 and IMD > 50`; invert=False; logs kept/total |
+| Table › Rows | Sort Rows | data, by: Text | sorted: `{like: data}` | `"IMD, -area"` (`-` = descending) |
+| Table › Columns | Select Columns | data, columns: Text | selected: `{like: data}` | `"a, b"`; a Vector's geometry is always kept |
+| Table › Columns | Add Column | data, name: Text, expression: Text | added: `{like: data}` | an expression over the columns; replaces a column of the same name only with replace=True |
+| Table › Combine | Join | data, other: Table, on: Text | joined: `{like: data}` | how="left" (left \| inner); `"id"` or `"left_id=right_id"`; clashing names get `_other` |
+| Table › Convert | Attributes | vector: Vector | table: Table | the attribute table without geometry; add_xy=False (centroid x, y columns) |
 | Vector › Files | Read Vector | path: Text | vector | layer=None |
 | Vector › Files | Write Vector | vector, path: Text (`file: write`) | file: Text | format from extension: .gpkg, .shp, .geojson, .parquet |
 | Vector › CRS | Reproject | vector, crs: Text | reprojected: Vector | |
+| Vector › Points | Centroid | vector | centroids: Vector | inside=False (True: a point guaranteed inside, `representative_point`); attributes kept |
+| Vector › Points | Random Points in Polygon | polygons: Vector, n, seed: Number | points: Vector | per="polygon" (n each) \| "total" (n spread by area); min_distance=0; `id` and the polygon's attributes kept; same seed, same points |
+| Vector › Geometry | Buffer | vector, distance: Number | buffered: Vector | in CRS units (a geographic CRS is refused); resolution=16, cap="round" (round \| flat \| square), dissolve=False |
+| Vector › Overlay | Clip | vector, mask: Vector | clipped: Vector | keeps the parts inside the mask |
+| Vector › Overlay | Difference | vector, other: Vector | difference: Vector | the parts of `vector` not in `other`; may be empty |
+| Vector › Overlay | Intersection | vector, other: Vector | intersection: Vector | attributes of both, `_other` on clashing names |
 | Raster › Files | Read Raster | path: Text | raster | bands="all", masked=True; lazy, 512 px chunks with all bands |
 | Raster › Files | Write Raster | map: Raster, path: Text (`file: write`) | file: Text | COG, compress="deflate" |
+| Raster › Bands | Build Multiband | rasters: Raster (list) | stacked: Raster | one grid required, else an error suggesting Align Raster; band names kept, duplicates get `_2`, `_3`; names="" renames all (`"B4, B8"`) |
 | Raster › Bands | Band Select | raster, bands: Text | selected: Raster | bands as "1,2,3" or names |
+| Raster › Bands | Rename Bands | raster, names: Text | renamed: Raster | `"B4, B8"`; the count must match the bands |
+| Raster › Calculate | Raster Calculator | editable (Raster, Number); starts with a: Raster | result: Raster | `ports: {inputs: editable}`; expression="a" (`safe_eval` over `INPUTS`): `a` is band 1 of a 1-band raster, `a[2]` / `a["B8"]` pick a band (a multi-band `a` used bare is an error listing its bands); all rasters on one grid; NaN or nodata in any input gives nodata; dtype="float32", nodata=-9999; lazy (dask) |
 | Raster › Calculate | Reclassify | raster, breaks: Text | classes: Raster | no_match, dtype |
 | Raster › Extent | Clip | raster, aoi: Vector | clipped: Raster | all_touched=False; AOI reprojected to the raster CRS |
 | Raster › Extent | Align Raster | source, reference: Raster | raster | resampling="nearest"; reads the whole source (the one built-in that is not lazy) |
@@ -890,12 +969,20 @@ Components are listed by tab and group, in ribbon order
 Random Forest and SVM inputs that also appear as settings (n_trees, max_depth,
 min_leaf, seed) can be left unwired; the setting is then used.
 
-Built-in references are `builtin/<folder>/<file>`, e.g.
-`builtin/sampling/split_points` and `builtin/validation/regression_accuracy`.
-Change 04 adds the Geometry components (Point, Polyline, Polygon, Bounding
-Box: ordinary components in `builtin/params/`, Params › Geometry, between
-Input and Style). Map Viewer sits in Display › Map; its id `param/map` is
-the one it had under Params.
+Built-in references are `builtin/<folder>/<file>`, the folder being the
+tab in lower case, e.g. `builtin/maths/add`, `builtin/sets/list_item`,
+`builtin/table/select_rows`, `builtin/sampling/split_points` and
+`builtin/validation/regression_accuracy`. The Geometry components are
+ordinary component files in `builtin/params/` (`builtin/params/point`),
+shown in Params › Geometry between Input and Style; the other Params nodes,
+Map Layer and Map Viewer are server-handled (`param/…`). Two components may
+share a name in different tabs (Raster › Clip `builtin/raster/clip`, Vector ›
+Clip `builtin/vector/clip`); the search shows "Tab › Group" next to each
+name. Map Viewer sits in Display › Map; its id `param/map` is the one it had
+under Params. Built-ins have `tags:` where a GIS user would search with
+another word (Select Rows: select, filter, attribute, query; Buffer: offset;
+Build Multiband: stack, composite; Raster Calculator: band math, ndvi, map
+algebra; Centroid: center, point on surface).
 
 ### Reference workflow: Milan IMD (`examples/milan_imd/`)
 
@@ -915,7 +1002,11 @@ Split Points test ────────────────────�
 The Map Viewer (with its Map Layer and IMD class Colormap, one class per
 Reclassify rule) is off the metrics path: nothing reads it, so it never
 changes the metrics. `examples/synthetic/imd.geoknit` is the same workflow,
-map included, on generated data.
+map included, on generated data, plus side branches that each end in a
+Panel and are off the metrics path too: Raster Calculator
+`(a["A07"] - a["A03"]) / (a["A07"] + a["A03"])` on the predictors, and
+Select Rows `cls == 4 and IMD > 50` on the sample points, then Buffer (a
+Slider, 50 m).
 
 Validation uses held-out sample points, not separate reference data:
 Stratified Sample stores the CLMS IMD of each point in the field `IMD`;
@@ -1168,7 +1259,7 @@ Double-clicking a Colormap node opens a floating window:
 
 ### Map Layer
 
-A Map Layer (`param/layer`, Display › Style, ribbon icon `gis:layers`)
+A Map Layer (`param/layer`, Display › Style, ribbon icon `gis:layer-edit`)
 styles one map layer. It is a view node handled by the server, like Panel:
 no code, no worker run.
 

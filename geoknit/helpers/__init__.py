@@ -1,5 +1,6 @@
 """Small utilities components may import, e.g. ``from geoknit.helpers import parse_breaks``."""
 
+from geoknit.helpers.accuracy import Z_95, AreaAccuracy, area_accuracy
 from geoknit.helpers.breaks import Rule, class_dtype, classify, parse_breaks
 from geoknit.helpers.expr import EXPR_FUNCTIONS, safe_eval, table_eval
 from geoknit.helpers.parsing import (
@@ -25,8 +26,11 @@ __all__ = [
     "EXPR_FUNCTIONS",
     "PROJECTED_HINT",
     "RASTER_CHUNKS",
+    "Z_95",
+    "AreaAccuracy",
     "PointValues",
     "Rule",
+    "area_accuracy",
     "band_indices",
     "check_same_grid",
     "class_dtype",

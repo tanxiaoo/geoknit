@@ -9,39 +9,40 @@
 
 Params:
   Input: [param/text, param/number, param/slider, param/toggle, param/value_list]
-  Geometry: [builtin/params/point, builtin/params/polyline, builtin/params/polygon]
+  Geometry: [builtin/params/point, builtin/params/polyline, builtin/params/polygon, builtin/params/bounding_box]
   Style: [param/color, param/colormap]
   Inspect: [param/panel]
 
 Maths:
-  Operators: [builtin/maths/add, builtin/maths/subtract, builtin/maths/multiply, builtin/maths/divide]
+  Operators: [builtin/maths/add, builtin/maths/subtract, builtin/maths/multiply, builtin/maths/divide, builtin/maths/power, builtin/maths/modulo]
   Compare: [builtin/maths/greater_than, builtin/maths/less_than, builtin/maths/equal]
   Logic: [builtin/maths/and, builtin/maths/or, builtin/maths/not]
-  Functions: [builtin/maths/expression]
+  Functions: [builtin/maths/expression, builtin/maths/round, builtin/maths/min_max, builtin/maths/remap]
 
 Sets:
-  List: [builtin/sets/list_item, builtin/sets/list_length, builtin/sets/sort_list, builtin/sets/series]
-  Text: [builtin/sets/format]
+  List: [builtin/sets/list_item, builtin/sets/list_length, builtin/sets/sort_list, builtin/sets/reverse_list, builtin/sets/series, builtin/sets/merge_lists]
+  Text: [builtin/sets/concatenate, builtin/sets/format, builtin/sets/split_text]
 
 Table:
   Files: [builtin/table/read_table, builtin/table/write_table]
-  Rows: [builtin/table/add_row, builtin/table/delete_rows, builtin/table/select_rows, builtin/table/sort_rows]
-  Columns: [builtin/table/select_columns, builtin/table/add_column]
-  Combine: [builtin/table/join]
-  Convert: [builtin/table/attributes]
+  Rows: [builtin/table/add_row, builtin/table/delete_rows, builtin/table/select_rows, builtin/table/sort_rows, builtin/table/sample_rows]
+  Columns: [builtin/table/select_columns, builtin/table/add_column, builtin/table/rename_columns, builtin/table/delete_columns]
+  Combine: [builtin/table/join, builtin/table/merge_rows, builtin/table/group_summarize]
+  Convert: [builtin/table/attributes, builtin/table/table_to_points]
 
 Vector:
   Files: [builtin/vector/read_vector, builtin/vector/write_vector]
   CRS: [builtin/vector/reproject]
-  Points: [builtin/vector/centroid, builtin/vector/random_points_in_polygon]
-  Geometry: [builtin/vector/buffer]
-  Overlay: [builtin/vector/clip, builtin/vector/difference, builtin/vector/intersection]
+  Points: [builtin/vector/centroid, builtin/vector/random_points_in_polygon, builtin/vector/vertices]
+  Geometry: [builtin/vector/buffer, builtin/vector/dissolve, builtin/vector/simplify, builtin/vector/convex_hull, builtin/vector/area_length]
+  Overlay: [builtin/vector/clip, builtin/vector/difference, builtin/vector/intersection, builtin/vector/union, builtin/vector/spatial_join]
 
 Raster:
   Files: [builtin/raster/read_raster, builtin/raster/write_raster]
   Bands: [builtin/raster/build_multiband, builtin/raster/band_select, builtin/raster/rename_bands]
   Calculate: [builtin/raster/raster_calculator, builtin/raster/reclassify]
-  Extent: [builtin/raster/clip, builtin/raster/align_raster]
+  Extent: [builtin/raster/clip, builtin/raster/align_raster, builtin/raster/reproject_raster]
+  Convert: [builtin/raster/zonal_statistics, builtin/raster/rasterize, builtin/raster/polygonize]
 
 Sampling:
   Draw: [builtin/sampling/random_sample, builtin/sampling/stratified_sample]
@@ -49,11 +50,12 @@ Sampling:
   Extract: [builtin/sampling/extract_values]
 
 Model:
-  Train: [builtin/model/random_forest, builtin/model/svm]
-  Apply: [builtin/model/predict_raster]
+  Train: [builtin/model/random_forest, builtin/model/svm, builtin/model/knn, builtin/model/gradient_boosting]
+  Apply: [builtin/model/predict_raster, builtin/model/predict_table]
+  Inspect: [builtin/model/feature_importance]
 
 Validation:
-  Classification: [builtin/validation/confusion_matrix]
+  Classification: [builtin/validation/confusion_matrix, builtin/validation/area_adjusted_accuracy]
   Regression: [builtin/validation/regression_accuracy]
 
 Display:

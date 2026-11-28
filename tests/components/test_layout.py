@@ -105,7 +105,7 @@ def test_tabs_groups_and_order_of_the_builtins(builtins: Registry) -> None:
     assert tabs["Raster"] == {
         "name": "Raster",
         "colour": "#0B7A7C",
-        "groups": ["Files", "Bands", "Calculate", "Extent"],
+        "groups": ["Files", "Bands", "Calculate", "Extent", "Convert"],
     }
     assert tabs["Sampling"]["colour"] == "#B45309"
     assert tabs["Table"]["groups"] == ["Files", "Rows", "Columns", "Combine", "Convert"]
@@ -115,7 +115,7 @@ def test_tabs_groups_and_order_of_the_builtins(builtins: Registry) -> None:
     # Change 03, section 1: Map Layer and Map Viewer (node id kept) in Display.
     assert tabs["Display"] == {"name": "Display", "colour": "#A21CAF", "groups": ["Style", "Map"]}
     refs = [c["ref"] for c in lib["components"]]
-    assert refs[:11] == [
+    assert refs[:12] == [
         "param/text",
         "param/number",
         "param/slider",
@@ -124,6 +124,7 @@ def test_tabs_groups_and_order_of_the_builtins(builtins: Registry) -> None:
         "builtin/params/point",
         "builtin/params/polyline",
         "builtin/params/polygon",
+        "builtin/params/bounding_box",
         "param/color",
         "param/colormap",
         "param/panel",
@@ -143,6 +144,10 @@ def test_tabs_groups_and_order_of_the_builtins(builtins: Registry) -> None:
         "builtin/raster/reclassify",
         "builtin/raster/clip",
         "builtin/raster/align_raster",
+        "builtin/raster/reproject_raster",
+        "builtin/raster/zonal_statistics",
+        "builtin/raster/rasterize",
+        "builtin/raster/polygonize",
     ]
     panel = next(c for c in lib["components"] if c["ref"] == "param/panel")
     assert panel["category"] == "Params" and panel["group"] == "Inspect"
@@ -175,6 +180,7 @@ def test_pack_groups_come_after_the_builtin_groups_other_last(builtins: Registry
         "Bands",
         "Calculate",
         "Extent",
+        "Convert",
         "Alpha",
         "Zeta",
         OTHER,

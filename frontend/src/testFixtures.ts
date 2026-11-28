@@ -21,7 +21,7 @@ function param(
     name,
     category,
     group,
-    icon: ref === "param/map" ? "gis:map" : ref === "param/layer" ? "gis:layers" : null,
+    icon: ref === "param/map" ? "gis:map" : ref === "param/layer" ? "gis:layer-edit" : null,
     description: "",
     inputs,
     outputs,

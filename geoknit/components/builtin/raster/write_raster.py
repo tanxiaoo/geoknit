@@ -2,7 +2,7 @@
 # name: Write Raster
 # category: Raster
 # group: Files
-# icon: gis:layer-download
+# icon: gis:layer-upload
 # description: Save a raster as a Cloud Optimized GeoTIFF; band names become band descriptions.
 # inputs:
 #   map: Raster

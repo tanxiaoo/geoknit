@@ -2,7 +2,7 @@
 # name: Read Raster
 # category: Raster
 # group: Files
-# icon: gis:mosaic
+# icon: gis:layer-download
 # description: Open a raster file (e.g. a GeoTIFF) lazily; pixels are read only when needed.
 # inputs:
 #   path: Text

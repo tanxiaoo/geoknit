@@ -86,16 +86,16 @@ the tab is complete. The Geometry rows are component files in
 | Group | Component | Inputs | Outputs | Settings / notes | Icon | Release |
 |-------|-----------|--------|---------|------------------|------|---------|
 | Input | Text ✓ | – | Text | | `lucide:type` | 0.1.0 |
-| Input | Number | – | Number | integer mode | `lucide:hash` | 0.1.0 |
+| Input | Number ✓ | – | Number | integer mode | `lucide:hash` | 0.1.0 |
 | Input | Number Slider ✓ | – | Number | + integer mode | `lucide:sliders-horizontal` | 0.1.0 |
-| Input | Boolean Toggle | – | Boolean | | `lucide:toggle-left` | 0.1.0 |
-| Input | Value List | – | Number \| Text | options | `lucide:list` | 0.1.0 |
+| Input | Boolean Toggle ✓ | – | Boolean | | `lucide:toggle-left` | 0.1.0 |
+| Input | Value List ✓ | – | Number \| Text | options | `lucide:list` | 0.1.0 |
 | Geometry | Point ✓ | x, y: Number, crs: Text | point: Vector | crs="EPSG:4326"; one feature | `gis:point` | 0.1.0 |
 | Geometry | Polyline ✓ | coords: Text, crs: Text | line: Vector | coordinates or WKT | `gis:polyline` | 0.1.0 |
 | Geometry | Polygon ✓ | coords: Text, crs: Text | polygon: Vector | ring closed automatically; invalid ring → error | `gis:polygon` | 0.1.0 |
-| Geometry | Bounding Box | xmin, ymin, xmax, ymax: Number, crs: Text | box: Vector | | `gis:bbox` | 0.1.x |
-| Style | Color Swatch | – | Color | | `gis:color` | 0.1.0 |
-| Style | Colormap | – | Colormap | editor in change 03 | `gis:map-legend` | 0.1.0 |
+| Geometry | Bounding Box ✓ | xmin, ymin, xmax, ymax: Number, crs: Text | box: Vector | | `gis:bbox` | 0.1.x |
+| Style | Color Swatch ✓ | – | Color | | `gis:color` | 0.1.0 |
+| Style | Colormap ✓ | – | Colormap | editor in change 03 | `gis:map-legend` | 0.1.0 |
 | Inspect | Panel ✓ | data: Any | data: Any | | `lucide:clipboard-list` | 0.1.0 |
 
 ## 3. Maths
@@ -109,8 +109,8 @@ similar are errors naming the inputs, never `inf`/`nan` passed on silently.
 | Operators | Subtract ✓ | a, b | result | | `lucide:minus` | 0.1.0 |
 | Operators | Multiply ✓ | a, b | result | | `lucide:x` | 0.1.0 |
 | Operators | Divide ✓ | a, b | result | | `lucide:divide` | 0.1.0 |
-| Operators | Power | a, b | result | | `lucide:superscript` | 0.1.x |
-| Operators | Modulo | a, b | result | | `lucide:percent` | 0.1.x |
+| Operators | Power ✓ | a, b | result | | `lucide:superscript` | 0.1.x |
+| Operators | Modulo ✓ | a, b | result | | `lucide:percent` | 0.1.x |
 | Compare | Greater Than ✓ | a, b | result: Boolean | or_equal=False | `tabler:math-greater` | 0.1.0 |
 | Compare | Less Than ✓ | a, b | result: Boolean | or_equal=False | `tabler:math-lower` | 0.1.0 |
 | Compare | Equal ✓ | a, b | result: Boolean | tolerance=0 | `lucide:equal` | 0.1.0 |
@@ -118,9 +118,9 @@ similar are errors naming the inputs, never `inf`/`nan` passed on silently.
 | Logic | Or ✓ | a, b: Boolean | result: Boolean | | `tabler:logic-or` | 0.1.0 |
 | Logic | Not ✓ | a: Boolean | result: Boolean | | `tabler:logic-not` | 0.1.0 |
 | Functions | Expression ✓ | editable (Number, Boolean); starts with a, b | result: Number | expression="a * 2 + b"; a Boolean result is an error ("use Greater Than / Equal") | `lucide:variable` | 0.1.0 |
-| Functions | Round | x, digits | result | digits=0 | `tabler:number-123` | 0.1.x |
-| Functions | Min / Max | values: Number (list) | min, max: Number | | `tabler:math-max-min` | 0.1.x |
-| Functions | Remap | x, from_min, from_max, to_min, to_max | result | clamp=False | `lucide:scaling` | 0.1.x |
+| Functions | Round ✓ | x, digits | result | digits=0 | `tabler:number-123` | 0.1.x |
+| Functions | Min / Max ✓ | values: Number (list) | min, max: Number | | `tabler:math-max-min` | 0.1.x |
+| Functions | Remap ✓ | x, from_min, from_max, to_min, to_max | result | clamp=False | `lucide:scaling` | 0.1.x |
 
 ## 4. Sets
 
@@ -133,12 +133,12 @@ section 4). Before anything is wired, such an output is `Any`.
 | List | List Item ✓ | items: Any (list), index: Number | item: like items | negative index from the end; wrap=False; out of range → error | `tabler:list-search` | 0.1.0 |
 | List | List Length ✓ | items: Any (list) | length: Number | | `lucide:tally-5` | 0.1.0 |
 | List | Sort List ✓ | items: Any (list) | sorted: like items (list) | reverse=False; Numbers and Text only, else error | `lucide:arrow-down-wide-narrow` | 0.1.0 |
-| List | Reverse List | items (list) | reversed: like items (list) | | `lucide:arrow-down-up` | 0.1.x |
+| List | Reverse List ✓ | items (list) | reversed: like items (list) | | `lucide:arrow-down-up` | 0.1.x |
 | List | Series ✓ | start, step, count: Number | values: Number (list) | | `lucide:list-ordered` | 0.1.0 |
-| List | Merge Lists | items: Any (list) | merged: like items (list) | the list input already merges; this names it for readability | `lucide:list-plus` | 0.1.x |
-| Text | Concatenate | parts: Text (list) | text: Text | separator="" | `lucide:whole-word` | 0.1.x |
+| List | Merge Lists ✓ | items: Any (list) | merged: like items (list) | the list input already merges; this names it for readability | `lucide:list-plus` | 0.1.x |
+| Text | Concatenate ✓ | parts: Text (list) | text: Text | separator="" | `lucide:whole-word` | 0.1.x |
 | Text | Format ✓ | editable (Text, Number); starts with a | text: Text | template="{a}_{b}.tif" | `lucide:text-cursor-input` | 0.1.0 |
-| Text | Split Text | text: Text | parts: Text (list) | separator="," ; strip=True | `lucide:square-split-horizontal` | 0.1.x |
+| Text | Split Text ✓ | text: Text | parts: Text (list) | separator="," ; strip=True | `lucide:square-split-horizontal` | 0.1.x |
 
 ## 5. Table
 
@@ -153,16 +153,16 @@ stated.
 | Rows | Delete Rows ✓ | data, rows: Text | remaining | positions/ranges (section 1) | `tabler:row-remove` | 0.1.0 |
 | Rows | Select Rows ✓ | data, where: Text | selected | expression, e.g. `cls == 3 and IMD > 50`; invert=False; logs kept/total | `gis:search-attribtues` | 0.1.0 |
 | Rows | Sort Rows ✓ | data, by: Text | sorted | `"IMD, -area"` (`-` = descending) | `lucide:arrow-up-narrow-wide` | 0.1.0 |
-| Rows | Sample Rows | data, n, seed | sampled | fraction=None overrides n | `lucide:dice-5` | 0.1.x |
+| Rows | Sample Rows ✓ | data, n, seed | sampled | fraction=None overrides n | `lucide:dice-5` | 0.1.x |
 | Columns | Select Columns ✓ | data, columns: Text | selected | `"a, b"`; geometry always kept | `lucide:columns-3` | 0.1.0 |
 | Columns | Add Column ✓ | data, name: Text, expression: Text | added | expression over columns; replaces a column of the same name only with replace=True | `tabler:column-insert-right` | 0.1.0 |
-| Columns | Rename Columns | data, mapping: Text | renamed | `"old=new, old2=new2"` | `lucide:replace` | 0.1.x |
-| Columns | Delete Columns | data, columns: Text | remaining | | `tabler:column-remove` | 0.1.x |
+| Columns | Rename Columns ✓ | data, mapping: Text | renamed | `"old=new, old2=new2"` | `lucide:replace` | 0.1.x |
+| Columns | Delete Columns ✓ | data, columns: Text | remaining | | `tabler:column-remove` | 0.1.x |
 | Combine | Join ✓ | data, other: Table, on: Text | joined | how="left" (left \| inner); `"id"` or `"left_id=right_id"`; duplicate names get `_other` | `lucide:merge` | 0.1.0 |
-| Combine | Merge Rows | tables: [Table, Vector] (list) | merged: like tables | same type required; Vectors reprojected to the first CRS | `lucide:between-horizontal-end` | 0.1.x |
-| Combine | Group & Summarize | data, by: Text, summary: Text | table: Table | `"IMD=mean, n=count"`; functions count sum mean median min max std | `lucide:group` | 0.1.x |
+| Combine | Merge Rows ✓ | tables: [Table, Vector] (list) | merged: like tables | same type required; Vectors reprojected to the first CRS | `lucide:between-horizontal-end` | 0.1.x |
+| Combine | Group & Summarize ✓ | data, by: Text, summary: Text | table: Table | `"IMD=mean, n=count"`; functions count sum mean median min max std | `lucide:group` | 0.1.x |
 | Convert | Attributes ✓ | vector: Vector | table: Table | add_xy=False (centroid x/y columns) | `lucide:table` | 0.1.0 |
-| Convert | Table to Points | table: Table, x: Text, y: Text, crs: Text | points: Vector | rows with missing x/y dropped and counted | `gis:pois` | 0.1.x |
+| Convert | Table to Points ✓ | table: Table, x: Text, y: Text, crs: Text | points: Vector | rows with missing x/y dropped and counted | `gis:pois` | 0.1.x |
 
 ## 6. Vector
 
@@ -173,17 +173,17 @@ stated.
 | CRS | Reproject ✓ | vector, crs | reprojected | | `gis:proj-geo` | 0.1.0 |
 | Points | Centroid ✓ | vector | centroids: Vector | inside=False (True = a point guaranteed inside, `representative_point`); attributes kept | `lucide:locate-fixed` | 0.1.0 |
 | Points | Random Points in Polygon ✓ | polygons: Vector, n: Number, seed: Number | points: Vector | per="polygon" (n each) \| "total" (n spread by area); min_distance=0; `id` and the polygon's attributes kept | `gis:multipoint` | 0.1.0 |
-| Points | Vertices | vector | points: Vector | | `gis:polygon-pt` | 0.1.x |
+| Points | Vertices ✓ | vector | points: Vector | | `gis:polygon-pt` | 0.1.x |
 | Geometry | Buffer ✓ | vector, distance: Number | buffered | resolution=16, cap="round" (round \| flat \| square), dissolve=False | `gis:buffer` | 0.1.0 |
-| Geometry | Dissolve | vector, by: Text | dissolved | empty `by` → one feature | `lucide:combine` | 0.1.x |
-| Geometry | Simplify | vector, tolerance: Number | simplified | preserve_topology=True | `gis:simplify` | 0.1.x |
-| Geometry | Convex Hull | vector | hulls | per_feature=True | `gis:convex-hull` | 0.1.x |
-| Geometry | Area & Length | vector | measured | adds `area`, `length` in CRS units | `gis:measure-area` | 0.1.x |
+| Geometry | Dissolve ✓ | vector, by: Text | dissolved | empty `by` → one feature | `lucide:combine` | 0.1.x |
+| Geometry | Simplify ✓ | vector, tolerance: Number | simplified | preserve_topology=True | `gis:simplify` | 0.1.x |
+| Geometry | Convex Hull ✓ | vector | hulls | per_feature=True | `gis:convex-hull` | 0.1.x |
+| Geometry | Area & Length ✓ | vector | measured | adds `area`, `length` in CRS units | `gis:measure-area` | 0.1.x |
 | Overlay | Clip ✓ | vector, mask: Vector | clipped | keeps only the parts inside the mask | `lucide:scissors` | 0.1.0 |
 | Overlay | Difference ✓ | vector, other: Vector | difference | parts of `vector` not in `other` | `gis:difference` | 0.1.0 |
 | Overlay | Intersection ✓ | vector, other: Vector | intersection | attributes of both, `_other` suffix on clashes | `gis:intersection` | 0.1.0 |
-| Overlay | Union | vector, other: Vector | union | | `gis:union` | 0.1.x |
-| Overlay | Spatial Join | vector, other: Vector | joined | predicate="intersects" (intersects \| within \| contains \| nearest) | `gis:search-feature` | 0.1.x |
+| Overlay | Union ✓ | vector, other: Vector | union | | `gis:union` | 0.1.x |
+| Overlay | Spatial Join ✓ | vector, other: Vector | joined | predicate="intersects" (intersects \| within \| contains \| nearest) | `gis:search-feature` | 0.1.x |
 
 Select by attribute is **Table › Select Rows** (it takes a Vector); the
 search box finds it under "select", "filter" and "attribute" too (search
@@ -202,10 +202,10 @@ tags, section 8).
 | Calculate | Reclassify ✓ | raster, breaks | classes | | `gis:layer-landcover` | 0.1.0 |
 | Extent | Clip ✓ | raster, aoi | clipped | | `gis:select-extent` | 0.1.0 |
 | Extent | Align Raster ✓ | source, reference | raster | | `gis:snap` | 0.1.0 |
-| Extent | Reproject Raster | raster, crs: Text | reprojected | resolution=None, resampling="nearest" | `gis:coord-system` | 0.1.x |
-| Convert | Zonal Statistics | raster, zones: Vector | stats: Vector (the zones with the new columns; an output cannot be named like an input) | stats="mean, min, max, count"; band=1; all_touched=False; columns `<band>_<stat>` | `gis:layer-stat` | 0.1.x |
-| Convert | Rasterize | vector, reference: Raster, field: Text | raster | all_touched=False; fill=0 | `gis:grid` | 0.1.x |
-| Convert | Polygonize | raster | polygons: Vector | band=1; a `value` column; nodata skipped | `gis:hex-map` | 0.1.x |
+| Extent | Reproject Raster ✓ | raster, crs: Text | reprojected | resolution=None, resampling="nearest" | `gis:coord-system` | 0.1.x |
+| Convert | Zonal Statistics ✓ | raster, zones: Vector | stats: Vector (the zones with the new columns; an output cannot be named like an input) | stats="mean, min, max, count"; band=1; all_touched=False; columns `<band>_<stat>` | `gis:layer-stat` | 0.1.x |
+| Convert | Rasterize ✓ | vector, reference: Raster, field: Text | raster | all_touched=False; fill=0 | `gis:grid` | 0.1.x |
+| Convert | Polygonize ✓ | raster | polygons: Vector | band=1; a `value` column; nodata skipped | `gis:hex-map` | 0.1.x |
 
 Example expressions: NDVI `(a["B8"] - a["B4"]) / (a["B8"] + a["B4"])` on a
 Sentinel-2 stack with band names B4, B8; threshold from a slider
@@ -220,25 +220,25 @@ and the Map Viewer treat it as nodata.
 | Tab | Group | Component | Inputs | Outputs | Settings / notes | Icon | Release |
 |-----|-------|-----------|--------|---------|------------------|------|---------|
 | Sampling | Draw | Random Sample ✓ | raster, aoi, n, seed | points | | `lucide:dices` | 0.1.0 |
-| Sampling | Draw | Stratified Sample ✓ | classes, value, aoi, n, seed | points | + allocation="equal" (equal \| proportional) | `gis:layers-poi` | 0.1.0 (allocation 0.1.x) |
+| Sampling | Draw | Stratified Sample ✓ | classes, value, aoi, n, seed | points | + allocation="equal" (equal \| proportional) | `gis:layers-poi` | 0.1.0 (allocation 0.1.x ✓) |
 | Sampling | Split | Split Points ✓ (merged, change 01) | data: [Table, Vector] | train, test: like data | test_fraction, seed, stratify_by | `lucide:split` | 0.1.0 |
 | Sampling | Extract | Extract Values ✓ | points, raster | table | | `gis:search-coord` | 0.1.0 |
 | Model | Train | Random Forest ✓ | | model | | `lucide:tree-pine` | 0.1.0 |
 | Model | Train | SVM ✓ | | model | | `lucide:sigma` | 0.1.0 |
-| Model | Train | k-NN | table, target: Text, k: Number | model | task, weights="uniform", standardize=True | `tabler:chart-dots` | 0.1.x |
-| Model | Train | Gradient Boosting | table, target, n_iter, learning_rate, seed | model | sklearn `HistGradientBoosting*` (no new dependency); task | `lucide:chart-no-axes-column` | 0.1.x |
+| Model | Train | k-NN ✓ | table, target: Text, k: Number | model | task, weights="uniform", standardize=True | `tabler:chart-dots` | 0.1.x |
+| Model | Train | Gradient Boosting ✓ | table, target, n_iter, learning_rate, seed | model | sklearn `HistGradientBoosting*` (no new dependency); task | `lucide:chart-no-axes-column` | 0.1.x |
 | Model | Apply | Predict Raster ✓ | model, raster | map | | `lucide:wand-sparkles` | 0.1.0 |
-| Model | Apply | Predict Table | model, table | predicted: Table | column `prediction`; missing feature columns → error listing them | `lucide:table-properties` | 0.1.x |
-| Model | Inspect | Feature Importance | model, table: Table (optional) | importance: Table | built-in importances when the estimator has them; otherwise permutation importance on `table` (required then) | `lucide:chart-column` | 0.1.x |
+| Model | Apply | Predict Table ✓ | model, table | predicted: Table | column `prediction`; missing feature columns → error listing them | `lucide:table-properties` | 0.1.x |
+| Model | Inspect | Feature Importance ✓ | model, table: Table (optional) | importance: Table | built-in importances when the estimator has them; otherwise permutation importance on `table` (required then) | `lucide:chart-column` | 0.1.x |
 | Validation | Classification | Confusion Matrix ✓ | map, reference, field | matrix, metrics | | `lucide:table-2` | 0.1.0 |
-| Validation | Classification | Area-adjusted Accuracy | map: Raster, reference: Vector, field: Text | metrics: Table, areas: Table | Olofsson et al. (2014): stratified estimators of overall, user's and producer's accuracy and class areas with 95 % confidence intervals; class areas from map pixel counts inside the reference points' AOI (optional `aoi: Vector`) | `gis:statistic-map` | 0.1.x |
+| Validation | Classification | Area-adjusted Accuracy ✓ | map: Raster, reference: Vector, field: Text | metrics: Table, areas: Table | Olofsson et al. (2014): stratified estimators of overall, user's and producer's accuracy and class areas with 95 % confidence intervals; class areas from map pixel counts inside the reference points' AOI (optional `aoi: Vector`) | `gis:statistic-map` | 0.1.x |
 | Validation | Regression | Regression Accuracy ✓ (renamed, change 01) | map, reference, field | metrics | | `lucide:target` | 0.1.0 |
 
 ## 9. Display and Script
 
 | Tab | Group | Component | Notes | Icon | Release |
 |-----|-------|-----------|-------|------|---------|
-| Display | Style | Map Layer | change 03; server-handled `param/layer` | `gis:layer-edit` | 0.1.0 |
+| Display | Style | Map Layer ✓ | change 03; server-handled `param/layer` | `gis:layer-edit` | 0.1.0 |
 | Display | Map | Map Viewer ✓ | change 03; `param/map` | `gis:map` | 0.1.0 |
 | Script | Python | Python ✓ | `ports: {inputs: editable, outputs: editable}` (change 01) | `lucide:code` | 0.1.0 |
 

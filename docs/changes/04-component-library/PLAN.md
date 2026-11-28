@@ -96,13 +96,13 @@ one tab at a time.
 
 ## Step 6: Reorganise existing tabs, examples, docs
 
-- [ ] Sampling, Model, Validation groups and icons; Display tab with change 03
-- [ ] `examples/synthetic/imd.geoknit` uses a few new components (e.g.
+- [x] Sampling, Model, Validation groups and icons; Display tab with change 03
+- [x] `examples/synthetic/imd.geoknit` uses a few new components (e.g.
       Raster Calculator, Select Rows, Buffer) on side branches that end in
       Panels, so the metrics path and its numbers stay the same
-- [ ] `docs/writing-components.md`: a worked example using `[Table, Vector]`
+- [x] `docs/writing-components.md`: a worked example using `[Table, Vector]`
       + `like:`, and one with editable ports
-- [ ] `docs/icons.md` regenerated
+- [x] `docs/icons.md` regenerated
 
 **Done when:**
 - `geoknit run examples/synthetic/imd.geoknit` prints the same metrics table
@@ -116,21 +116,21 @@ one tab at a time.
 
 ## Step 7 (0.1.x): Params, Maths, Sets, Table, Vector rest
 
-- [ ] Bounding Box; Power, Modulo, Round, Min/Max, Remap; Reverse List,
+- [x] Bounding Box; Power, Modulo, Round, Min/Max, Remap; Reverse List,
       Merge Lists, Concatenate, Split Text
-- [ ] Sample Rows, Rename Columns, Delete Columns, Merge Rows, Group &
+- [x] Sample Rows, Rename Columns, Delete Columns, Merge Rows, Group &
       Summarize, Table to Points
-- [ ] Vertices, Dissolve, Simplify, Convex Hull, Area & Length, Union,
+- [x] Vertices, Dissolve, Simplify, Convex Hull, Area & Length, Union,
       Spatial Join
 
 **Done when:** a test per component; release as 0.1.1.
 
 ## Step 8 (0.1.x): Raster, Sampling, Model, Validation rest
 
-- [ ] Reproject Raster, Zonal Statistics, Rasterize, Polygonize
-- [ ] Stratified Sample `allocation="proportional"`
-- [ ] k-NN, Gradient Boosting, Predict Table, Feature Importance
-- [ ] Area-adjusted Accuracy
+- [x] Reproject Raster, Zonal Statistics, Rasterize, Polygonize
+- [x] Stratified Sample `allocation="proportional"`
+- [x] k-NN, Gradient Boosting, Predict Table, Feature Importance
+- [x] Area-adjusted Accuracy
 
 **Done when:**
 - a test per component

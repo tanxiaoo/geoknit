@@ -64,3 +64,29 @@ def test_polygon_ring_is_closed_automatically() -> None:
 def test_invalid_polygon_is_an_error(coords: str, message: str) -> None:
     result = run_builtin("params/polygon", coords=coords)
     assert not result.ok and message in str(result.error)
+
+
+# ── Bounding Box (0.1.x) ──
+
+
+def test_bounding_box() -> None:
+    out = ok("params/bounding_box", xmin=0, ymin=10, xmax=20, ymax=40, crs="EPSG:32632")["box"]
+    assert isinstance(out, gpd.GeoDataFrame) and len(out) == 1
+    assert out.crs.to_epsg() == 32632
+    assert out.geometry.iloc[0].bounds == (0, 10, 20, 40)
+    assert out.area.iloc[0] == 600
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"xmin": 5, "xmax": 5}, "xmin must be smaller than xmax"),
+        ({"ymin": 2, "ymax": 1}, "ymin must be smaller than ymax"),
+        ({"xmin": float("nan")}, "xmin must be a finite number"),
+        ({"crs": "nope"}, '"nope" is not a CRS'),
+    ],
+)
+def test_bounding_box_errors(values: dict, message: str) -> None:
+    corners = {"xmin": 0, "ymin": 0, "xmax": 1, "ymax": 1, **values}
+    result = run_builtin("params/bounding_box", **corners)
+    assert not result.ok and message in str(result.error)

@@ -52,7 +52,9 @@ describe("icon registry", () => {
 
   it("resolves the icon of every built-in component", () => {
     const icons = builtinIcons();
-    expect(Object.keys(icons).length).toBeGreaterThanOrEqual(19);
+    // change 04 step 6: every 0.1.0 built-in (55 files) has a registry icon, so no
+    // ribbon button falls back to its category icon
+    expect(Object.keys(icons).length).toBeGreaterThanOrEqual(55);
     const missing = Object.entries(icons).filter(([, name]) => !resolveIcon(name));
     expect(missing).toEqual([]);
   });

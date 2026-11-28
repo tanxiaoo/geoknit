@@ -5,8 +5,9 @@ from typing import Any
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import pytest
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 
 from geoknit.helpers import PROJECTED_HINT
 from tests.components.util import ok, run_builtin
@@ -226,3 +227,143 @@ def test_intersection(strips: gpd.GeoDataFrame, synthetic_data: dict[str, Path])
 def test_match_crs_needs_both_crs(strips: gpd.GeoDataFrame) -> None:
     bare = gpd.GeoDataFrame(geometry=list(strips.geometry))
     assert "no CRS" in error_of("vector/difference", vector=strips, other=bare)
+
+
+# ── Vertices, Dissolve, Simplify, Convex Hull, Area & Length (0.1.x) ──
+
+
+def test_vertices() -> None:
+    square = box(0, 0, 10, 10)
+    holed = Polygon([(20, 0), (30, 0), (30, 10), (20, 10)], [[(22, 2), (24, 2), (24, 4)]])
+    line = LineString([(0, 20), (5, 25), (10, 20)])
+    layer = gpd.GeoDataFrame(
+        {"name": ["square", "holed", "line"]}, geometry=[square, holed, line], crs="EPSG:32632"
+    )
+    points = ok("vector/vertices", vector=layer)["points"]
+    assert points.crs == layer.crs
+    assert list(points.geom_type.unique()) == ["Point"]
+    assert points["name"].value_counts().to_dict() == {"holed": 7, "square": 4, "line": 3}
+    line_points = points[points["name"] == "line"]
+    assert line_points["vertex"].tolist() == [0, 1, 2]
+    assert [(p.x, p.y) for p in line_points.geometry] == [(0, 20), (5, 25), (10, 20)]
+    clash = layer.assign(vertex=1)
+    assert 'column "vertex" already exists' in error_of("vector/vertices", vector=clash)
+
+
+def test_dissolve(strips: gpd.GeoDataFrame, synthetic_data: dict[str, Path]) -> None:
+    aoi = gpd.read_file(synthetic_data["aoi"])
+    one = ok("vector/dissolve", vector=strips)["dissolved"]
+    assert len(one) == 1 and list(one.columns) == ["geometry"]
+    assert one.area.iloc[0] == pytest.approx(aoi.area.iloc[0], rel=1e-6)
+    sides = strips.assign(side=["edge", "centre", "edge"])
+    by_side = ok("vector/dissolve", vector=sides, by="side")["dissolved"]
+    assert list(by_side.columns) == ["side", "geometry"]
+    assert by_side["side"].tolist() == ["centre", "edge"]
+    assert by_side.area.iloc[1] == pytest.approx(strips.area.iloc[[0, 2]].sum())
+    assert by_side.crs == strips.crs
+    assert 'no column "zone"' in error_of("vector/dissolve", vector=strips, by="zone")
+
+
+def test_simplify() -> None:
+    wiggly = LineString([(x, 0.1 * (-1) ** x) for x in range(101)])
+    layer = gpd.GeoDataFrame({"v": [1]}, geometry=[wiggly], crs="EPSG:32632")
+    result = run_builtin("vector/simplify", vector=layer, tolerance=1)
+    assert result.ok, result.error
+    out = result.outputs["simplified"]
+    assert len(out.geometry.iloc[0].coords) == 2 and out["v"].tolist() == [1]
+    assert "101 vertices simplified to 2" in log_of(result)
+    kept = ok("vector/simplify", vector=layer, tolerance=0.01)["simplified"]
+    assert len(kept.geometry.iloc[0].coords) == 101
+    assert "0 or more" in error_of("vector/simplify", vector=layer, tolerance=-1)
+    geographic = layer.set_crs("EPSG:4326", allow_override=True)
+    assert PROJECTED_HINT in error_of("vector/simplify", vector=geographic, tolerance=1)
+
+
+def test_convex_hull() -> None:
+    c_shape = Polygon([(0, 0), (10, 0), (10, 2), (2, 2), (2, 8), (10, 8), (10, 10), (0, 10)])
+    layer = gpd.GeoDataFrame({"v": [1, 2]}, geometry=[c_shape, box(20, 0, 21, 1)], crs="EPSG:32632")
+    hulls = ok("vector/convex_hull", vector=layer)["hulls"]
+    assert hulls["v"].tolist() == [1, 2]
+    assert hulls.area.tolist() == pytest.approx([100, 1])
+    one = ok("vector/convex_hull", vector=layer, per_feature=False)["hulls"]
+    assert len(one) == 1 and list(one.columns) == ["geometry"]
+    assert one.area.iloc[0] == pytest.approx(layer.geometry.union_all().convex_hull.area)
+    assert one.area.iloc[0] > hulls.area.sum()
+    assert one.crs == layer.crs
+
+
+def test_area_length(strips: gpd.GeoDataFrame) -> None:
+    layer = gpd.GeoDataFrame(
+        {"kind": ["square", "line", "point"]},
+        geometry=[box(0, 0, 10, 20), LineString([(0, 0), (3, 4)]), Point(1, 1)],
+        crs="EPSG:32632",
+    )
+    out = ok("vector/area_length", vector=layer)["measured"]
+    assert out["area"].tolist() == [200, 0, 0]
+    assert out["length"].tolist() == [60, 5, 0]
+    assert out.crs == layer.crs and out.geometry.geom_equals(layer.geometry).all()
+    msg = error_of("vector/area_length", vector=strips.to_crs("EPSG:4326"))
+    assert PROJECTED_HINT in msg
+    assert 'column "area" already exists' in error_of("vector/area_length", vector=out)
+
+
+# ── Union, Spatial Join (0.1.x) ──
+
+
+def test_union() -> None:
+    left = gpd.GeoDataFrame({"id": [1], "a": ["L"]}, geometry=[box(0, 0, 2, 2)], crs="EPSG:32632")
+    right = gpd.GeoDataFrame({"id": [2], "b": ["R"]}, geometry=[box(1, 0, 3, 2)], crs="EPSG:32632")
+    result = run_builtin("vector/union", vector=left, other=right.to_crs("EPSG:4326"))
+    assert result.ok, result.error
+    assert "other reprojected from EPSG:4326 to EPSG:32632" in log_of(result)
+    out = result.outputs["union"]
+    assert len(out) == 3 and out.crs == left.crs
+    assert {"id", "a", "id_other", "b"} <= set(out.columns)
+    both = out[out["a"].notna() & out["b"].notna()]
+    assert both.area.sum() == pytest.approx(2, rel=1e-4)
+    assert out.area.sum() == pytest.approx(6, rel=1e-4)
+
+
+def test_spatial_join(strips: gpd.GeoDataFrame) -> None:
+    centres = ok("vector/centroid", vector=strips)["centroids"][["geometry"]]
+    centres["pt"] = ["p1", "p2", "p3"]
+    outside = gpd.GeoDataFrame({"pt": ["far"]}, geometry=[Point(0, 0)], crs=strips.crs)
+    points = gpd.GeoDataFrame(pd.concat([centres, outside], ignore_index=True), crs=strips.crs)
+    result = run_builtin("vector/spatial_join", vector=points, other=strips, predicate="within")
+    assert result.ok, result.error
+    joined = result.outputs["joined"]
+    assert isinstance(joined, gpd.GeoDataFrame) and joined.crs == strips.crs
+    assert joined["pt"].tolist() == ["p1", "p2", "p3", "far"]
+    assert joined["name"].tolist()[:3] == ["west", "middle", "east"]
+    assert pd.isna(joined["name"].iloc[3])
+    assert "index_right" not in joined.columns
+    assert joined.geometry.geom_equals(points.geometry).all()
+    assert "3 matches for 4 features" in log_of(result)
+    # contains: each strip contains its centre point
+    contains = ok("vector/spatial_join", vector=strips, other=points, predicate="contains")
+    assert contains["joined"]["pt"].tolist() == ["p1", "p2", "p3"]
+    # nearest: the far point gets the west strip, with a distance
+    nearest = ok("vector/spatial_join", vector=points, other=strips, predicate="nearest")
+    near = nearest["joined"]
+    assert near["name"].iloc[3] == "west" and near["distance"].iloc[3] > 0
+    assert near["distance"].iloc[:3].tolist() == [0, 0, 0]
+    assert "predicate must be one of" in error_of(
+        "vector/spatial_join", vector=points, other=strips, predicate="touches"
+    )
+    geographic = points.to_crs("EPSG:4326")
+    assert PROJECTED_HINT in error_of(
+        "vector/spatial_join", vector=geographic, other=strips, predicate="nearest"
+    )
+
+
+def test_spatial_join_repeats_and_suffixes(strips: gpd.GeoDataFrame) -> None:
+    minx, miny, maxx, maxy = strips.total_bounds
+    line = gpd.GeoDataFrame(
+        {"id": [1]},
+        geometry=[LineString([(minx - 1, miny + 1), (maxx + 1, miny + 1)])],
+        crs=strips.crs,
+    )
+    joined = ok("vector/spatial_join", vector=line, other=strips)["joined"]
+    assert len(joined) == 3
+    assert joined["id"].tolist() == [1, 1, 1]
+    assert sorted(joined["id_other"]) == [10, 20, 30]

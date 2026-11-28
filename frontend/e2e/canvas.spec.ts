@@ -15,6 +15,7 @@ interface RecipeNode {
   component: string;
   position: [number, number];
   value?: unknown;
+  settings?: Record<string, unknown>;
   style?: Record<string, unknown>;
   min?: number;
   max?: number;
@@ -31,13 +32,19 @@ const recipe = JSON.parse(
 
 // Settings are edited in the component window (Phase 6). Until then the canvas
 // builds the same workflow with default settings: Stratified Sample stores the
-// sampled value in "value" (not "IMD") and Split Points is not stratified.
-const textValue = (v: unknown) => (v === "IMD" ? "value" : String(v));
+// sampled value in "value" (not "IMD") and Split Points is not stratified, so
+// "IMD" in a Text (the target, the Select Rows expression) becomes "value".
+const textValue = (v: unknown) => String(v).replace(/\bIMD\b/g, "value");
+
+/** Components whose recipe settings are set through the API: Raster Calculator's
+ * default expression `a` does not work on the 8-band predictors (change 04). */
+const API_SETTINGS = new Set(["builtin/raster/raster_calculator"]);
 
 /** Files the folder tree drags onto the canvas instead of typing them. */
 const FROM_TREE = new Set(["data/imd.tif", "data/aoi.gpkg", "data/predictors.tif"]);
 
 const TABS: Record<string, string> = {
+  table: "Table",
   raster: "Raster",
   vector: "Vector",
   sampling: "Sampling",
@@ -180,6 +187,10 @@ test.describe.serial("canvas", () => {
         // are tested in params-colormap.spec.ts and layer.spec.ts).
         const change = n.component === "param/colormap" ? { value: n.value } : { style: n.style };
         const res = await page.request.patch(`/api/nodes/${id}`, { data: change });
+        expect(res.ok(), await res.text()).toBeTruthy();
+      } else if (API_SETTINGS.has(n.component)) {
+        const data = { settings: n.settings };
+        const res = await page.request.patch(`/api/nodes/${id}`, { data });
         expect(res.ok(), await res.text()).toBeTruthy();
       }
     }

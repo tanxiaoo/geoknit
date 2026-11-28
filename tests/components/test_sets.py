@@ -250,3 +250,47 @@ def test_maths_and_sets_export_to_the_same_values(
     path.write_text(export_script(g).script, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert runpy.run_path(str(path))["main"]() == expected
+
+
+# ── Reverse List, Merge Lists, Concatenate, Split Text (0.1.x) ──
+
+
+def test_reverse_and_merge_lists() -> None:
+    assert ok("sets/reverse_list", items=[1, 2, 3])["reversed"] == [3, 2, 1]
+    assert ok("sets/reverse_list", items=[])["reversed"] == []
+    assert ok("sets/merge_lists", items=["a", "b", "c"])["merged"] == ["a", "b", "c"]
+
+
+def test_merge_lists_merges_wires_and_refuses_mixed_types() -> None:
+    registry = default_registry(packs=False)
+    g = Graph()
+    merge = g.add_component("builtin/sets/merge_lists", registry).id
+    for value in ("a", "b"):
+        node = g.add_component(PARAM_TEXT).id
+        g.set_value(node, value)
+        g.add_wire(node, "value", merge, "items")
+    assert g.output_type(merge, "merged") == "Text"
+    panel = g.add_component(PARAM_PANEL).id
+    g.add_wire(merge, "merged", panel, "data")
+    ex = InProcessExecutor(g)
+    assert ex.run().ok, ex.errors
+    assert ex.output(panel, "data") == ["a", "b"]
+    with pytest.raises(GraphError, match='all wires into "items" must have the same type'):
+        g.add_wire(g.add_component(PARAM_SLIDER).id, "value", merge, "items")
+
+
+def test_concatenate() -> None:
+    assert ok("sets/concatenate", parts=["imd", "2024", "v2"])["text"] == "imd2024v2"
+    assert ok("sets/concatenate", parts=["a", "b"], separator=", ")["text"] == "a, b"
+    assert ok("sets/concatenate", parts=[])["text"] == ""
+    result = run_builtin("sets/concatenate", parts=["a", 2])
+    assert not result.ok and "parts" in str(result.error)
+
+
+def test_split_text() -> None:
+    assert ok("sets/split_text", text="IMD, cls ,id")["parts"] == ["IMD", "cls", "id"]
+    assert ok("sets/split_text", text="a, b", strip=False)["parts"] == ["a", " b"]
+    assert ok("sets/split_text", text="a,,b")["parts"] == ["a", "", "b"]
+    assert ok("sets/split_text", text="a_b_c", separator="_")["parts"] == ["a", "b", "c"]
+    assert ok("sets/split_text", text=" a  b	c ", separator="")["parts"] == ["a", "b", "c"]
+    assert ok("sets/split_text", text="")["parts"] == []

@@ -2,7 +2,7 @@
 # name: Write Vector
 # category: Vector
 # group: Files
-# icon: gis:layer-download
+# icon: gis:layer-upload
 # description: Save a vector layer; the extension picks the format (.gpkg .shp .geojson .parquet).
 # inputs:
 #   vector: Vector

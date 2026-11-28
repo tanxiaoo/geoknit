@@ -1,13 +1,15 @@
 """Raster tab: Read/Write Raster, Build Multiband, Band Select, Rename Bands,
-Raster Calculator, Reclassify, Clip, Align Raster."""
+Raster Calculator, Reclassify, Clip, Align Raster, Reproject Raster, Zonal
+Statistics, Rasterize, Polygonize."""
 
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pytest
 import rioxarray
 import xarray as xr
-from shapely.geometry import box
+from shapely.geometry import Point, box
 
 from geoknit.components.registry import default_registry
 from geoknit.core.cache import _read_raster, _write_raster, file_view_source
@@ -308,3 +310,129 @@ def test_raster_calculator_reruns_when_the_slider_moves(synthetic_data: dict[str
     assert 0 < above_80 < above_50
     loaded = rioxarray.open_rasterio(synthetic_data["imd"], masked=True).values
     assert above_80 == int((loaded > 80).sum())
+
+
+# ── Change 04 step 8: Reproject Raster, Zonal Statistics, Rasterize, Polygonize ──
+
+
+def test_reproject_raster(synthetic_data: dict[str, Path]) -> None:
+    raster = _read(synthetic_data["imd"])
+    result = run_builtin("raster/reproject_raster", raster=raster, crs="EPSG:3035")
+    assert result.ok, result.error
+    out = result.outputs["reprojected"]
+    assert out.rio.crs.to_epsg() == 3035
+    assert raster_band_names(out) == ["IMD"]
+    assert any("reprojected to EPSG:3035" in line for line in result.log)
+    coarse = ok("raster/reproject_raster", raster=raster, crs="EPSG:32632", resolution=40)[
+        "reprojected"
+    ]
+    assert coarse.rio.resolution() == (40.0, -40.0) and coarse.sizes["x"] == 50
+    bad = run_builtin("raster/reproject_raster", raster=raster, crs="not a crs")
+    assert "not a CRS" in (bad.error or "")
+
+
+def _zones() -> gpd.GeoDataFrame:
+    return gpd.GeoDataFrame(
+        {"zone": ["a", "b", "c", "outside"]},
+        geometry=[
+            box(510_000, 5_039_000, 510_500, 5_039_800),  # overlaps the nodata block
+            box(510_800, 5_038_000, 511_700, 5_038_900).buffer(-100, join_style="mitre"),
+            Point(511_500, 5_039_300).buffer(250),
+            box(400_000, 5_000_000, 400_100, 5_000_100),
+        ],
+        crs=32632,
+    )
+
+
+def test_zonal_statistics_mean_matches_numpy(synthetic_data: dict[str, Path]) -> None:
+    """Done-when: the mean equals a rasterstats-style mean computed with numpy."""
+    from rasterio.features import geometry_mask
+
+    raster = _read(synthetic_data["imd"])
+    zones = _zones()
+    result = run_builtin("raster/zonal_statistics", raster=raster, zones=zones)
+    assert result.ok, result.error
+    stats = result.outputs["stats"]
+    assert list(stats.columns) == [
+        "zone",
+        "geometry",
+        "IMD_mean",
+        "IMD_min",
+        "IMD_max",
+        "IMD_count",
+    ]
+    assert stats.crs == zones.crs and stats.geometry.equals(zones.geometry)
+    loaded = rioxarray.open_rasterio(synthetic_data["imd"], masked=True)
+    values = loaded.values[0]
+    for i, geom in enumerate(zones.geometry[:3]):
+        inside = ~geometry_mask([geom], out_shape=values.shape, transform=loaded.rio.transform())
+        pixels = values[inside & ~np.isnan(values)]
+        assert stats.loc[i, "IMD_mean"] == pytest.approx(float(pixels.mean()), rel=1e-6)
+        assert stats.loc[i, "IMD_count"] == pixels.size
+        assert stats.loc[i, "IMD_min"] == pytest.approx(float(pixels.min()))
+        assert stats.loc[i, "IMD_max"] == pytest.approx(float(pixels.max()))
+    assert stats.loc[3, "IMD_count"] == 0 and np.isnan(stats.loc[3, "IMD_mean"])
+    assert any("1 without valid pixels" in line for line in result.log)
+
+
+def test_zonal_statistics_settings_and_crs(synthetic_data: dict[str, Path]) -> None:
+    raster = _read(synthetic_data["predictors"])
+    zones = _zones().iloc[:3].to_crs(4326)
+    result = run_builtin(
+        "raster/zonal_statistics", raster=raster, zones=zones,
+        stats="median, std, majority, sum", band="A03", all_touched=True,
+    )  # fmt: skip
+    assert result.ok, result.error
+    stats = result.outputs["stats"]
+    assert {"A03_median", "A03_std", "A03_majority", "A03_sum"} <= set(stats.columns)
+    assert stats.crs == zones.crs  # the zones keep their CRS
+    assert any("the zones reprojected" in line for line in result.log)
+    bad = run_builtin("raster/zonal_statistics", raster=raster, zones=zones, stats="mean, mode")
+    assert "unknown statistic mode" in (bad.error or "")
+
+
+def test_rasterize(synthetic_data: dict[str, Path]) -> None:
+    reference = _read(synthetic_data["imd"])
+    zones = _zones().assign(code=[1, 2, 3, 4])
+    result = run_builtin(
+        "raster/rasterize", vector=zones.to_crs(4326), reference=reference, field="code"
+    )
+    assert result.ok, result.error
+    raster = result.outputs["raster"]
+    assert hasattr(raster.data, "dask")  # lazy, burned window by window
+    assert raster.rio.transform() == reference.rio.transform()
+    assert raster.sizes == reference.sizes
+    assert raster_band_names(raster) == ["code"]
+    values = raster.values[0]
+    assert set(np.unique(values).tolist()) == {0, 1, 2, 3}  # zone 4 is off the grid
+    # Same pixels as rasterio on the whole grid.
+    from rasterio.features import rasterize as burn
+
+    zones_utm = zones.iloc[:3]
+    expected = burn(
+        zip(zones_utm.geometry, zones_utm["code"], strict=True),
+        out_shape=values.shape, transform=reference.rio.transform(), fill=0,
+    )  # fmt: skip
+    # Reprojecting to 4326 and back moves vertices by far less than a pixel.
+    assert (values != expected).mean() < 0.002
+    ones = ok("raster/rasterize", vector=zones, reference=reference, fill=255, all_touched=True)[
+        "raster"
+    ]
+    assert set(np.unique(ones.values).tolist()) == {1, 255}
+    text = run_builtin("raster/rasterize", vector=zones, reference=reference, field="zone")
+    assert "not numeric" in (text.error or "")
+
+
+def test_polygonize(synthetic_data: dict[str, Path]) -> None:
+    classes = ok("raster/reclassify", raster=_read(synthetic_data["imd"]), breaks="0-50 | 50-100")[
+        "classes"
+    ]
+    polygons = ok("raster/polygonize", raster=classes)["polygons"]
+    assert set(polygons["value"].unique()) == {1, 2}  # nodata 0 skipped
+    assert polygons["value"].dtype == np.int64
+    assert polygons.crs.to_epsg() == 32632
+    # The polygons cover exactly the valid pixels.
+    values = classes.values[0]
+    for v in (1, 2):
+        area = polygons.loc[polygons["value"] == v].area.sum()
+        assert area == pytest.approx(int((values == v).sum()) * 100.0)

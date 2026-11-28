@@ -174,3 +174,64 @@ def test_expression_sees_inputs_the_user_added() -> None:
 def test_expression_where_gives_a_number() -> None:
     value = ok("maths/expression", a=1, b=2, expression="where(a > b, a, b)")["result"]
     assert value == 2
+
+
+# ── Power, Modulo, Round, Min / Max, Remap (0.1.x) ──
+
+
+def test_power_and_modulo() -> None:
+    assert ok("maths/power", a=2, b=10)["result"] == 1024
+    assert ok("maths/power", a=-8, b=2)["result"] == 64
+    assert ok("maths/power", a=9, b=0.5)["result"] == 3
+    assert ok("maths/modulo", a=7, b=3)["result"] == 1
+    assert ok("maths/modulo", a=-7, b=3)["result"] == 2
+    assert ok("maths/modulo", a=7.5, b=2)["result"] == 1.5
+
+
+@pytest.mark.parametrize(
+    ("ref", "a", "b", "message"),
+    [
+        ("maths/power", 0, -1, "0 to a negative power is a division by zero (a = 0, b = -1)"),
+        ("maths/power", -8, 0.5, "a negative number to a fractional power"),
+        ("maths/power", 10.0, 400, "a ** b is too large to compute"),
+        ("maths/modulo", 5, 0, "division by zero: b is 0 (a = 5)"),
+        ("maths/modulo", float("inf"), 2, "a % b is not a finite number"),
+    ],
+)
+def test_power_and_modulo_errors(ref: str, a: float, b: float, message: str) -> None:
+    result = run_builtin(ref, a=a, b=b)
+    assert not result.ok and message in str(result.error)
+
+
+def test_round() -> None:
+    assert ok("maths/round", x=3.14159, digits=2)["result"] == 3.14
+    whole = ok("maths/round", x=2.7)["result"]
+    assert whole == 3 and isinstance(whole, int)
+    assert ok("maths/round", x=1234, digits=-2)["result"] == 1200
+    assert ok("maths/round", x=2.5)["result"] == 2  # halves to even
+    result = run_builtin("maths/round", x=1.5, digits=0.5)
+    assert not result.ok and "digits must be a whole number" in str(result.error)
+    result = run_builtin("maths/round", x=float("nan"))
+    assert not result.ok and "x must be a finite number" in str(result.error)
+
+
+def test_min_max() -> None:
+    out = ok("maths/min_max", values=[3, -1.5, 8, 2])
+    assert (out["min"], out["max"]) == (-1.5, 8)
+    assert ok("maths/min_max", values=[4])["min"] == 4
+    for values, message in (([], "the list is empty"), ([1, float("nan")], "NaN")):
+        result = run_builtin("maths/min_max", values=values)
+        assert not result.ok and message in str(result.error)
+
+
+def test_remap() -> None:
+    assert ok("maths/remap", x=0.5)["result"] == 50
+    ranges = {"from_min": 10, "from_max": 20, "to_min": 1, "to_max": 0}
+    assert ok("maths/remap", x=12.5, **ranges)["result"] == 0.75
+    assert ok("maths/remap", x=30, **ranges)["result"] == -1
+    assert ok("maths/remap", x=30, clamp=True, **ranges)["result"] == 0
+    assert ok("maths/remap", x=-5, clamp=True, **ranges)["result"] == 1
+    result = run_builtin("maths/remap", x=1, from_min=3, from_max=3)
+    assert not result.ok and "the range has no width" in str(result.error)
+    result = run_builtin("maths/remap", x=float("inf"))
+    assert not result.ok and "finite numbers" in str(result.error)

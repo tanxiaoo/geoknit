@@ -54,6 +54,9 @@ TOOLS: dict[str, dict[str, Any]] = {
     "table/select_columns": {"columns": "id, IMD"},
     "table/add_column": {"name": "double", "expression": "IMD * 2"},
     "table/join": {"other": OTHER, "on": "cls"},
+    "table/sample_rows": {"n": 5, "seed": 1},
+    "table/rename_columns": {"mapping": "cls=class"},
+    "table/delete_columns": {"columns": "cls"},
 }
 OUTPUT = {
     "table/add_row": "added",
@@ -63,6 +66,9 @@ OUTPUT = {
     "table/select_columns": "selected",
     "table/add_column": "added",
     "table/join": "joined",
+    "table/sample_rows": "sampled",
+    "table/rename_columns": "renamed",
+    "table/delete_columns": "remaining",
 }
 
 
@@ -272,3 +278,138 @@ def test_attributes(sample_points: gpd.GeoDataFrame) -> None:
     assert np.allclose(xy["y"], sample_points.geometry.y)
     clash = sample_points.assign(x=1)
     assert 'column "x" already exists' in error_of("table/attributes", vector=clash, add_xy=True)
+
+
+# ── Sample Rows, Rename / Delete Columns (0.1.x) ─────────────────────────────
+
+
+def test_sample_rows() -> None:
+    table = pd.DataFrame({"a": range(100)})
+    sampled = ok("table/sample_rows", data=table, n=10, seed=3)["sampled"]
+    assert len(sampled) == 10 and sampled["a"].is_unique
+    assert sampled["a"].is_monotonic_increasing  # rows keep their order
+    again = ok("table/sample_rows", data=table, n=10, seed=3)["sampled"]
+    assert sampled["a"].tolist() == again["a"].tolist()
+    other = ok("table/sample_rows", data=table, n=10, seed=4)["sampled"]
+    assert sampled["a"].tolist() != other["a"].tolist()
+    fraction = ok("table/sample_rows", data=table, n=10, seed=3, fraction=0.25)["sampled"]
+    assert len(fraction) == 25
+    assert "cannot pick 200 rows from 100" in error_of("table/sample_rows", data=table, n=200)
+    assert "fraction must be" in error_of("table/sample_rows", data=table, fraction=1.5)
+    assert "whole number" in error_of("table/sample_rows", data=table, n=2.5)
+
+
+def test_rename_columns(sample_points: gpd.GeoDataFrame) -> None:
+    out = ok("table/rename_columns", data=sample_points, mapping="cls=class, IMD = imd")["renamed"]
+    assert {"class", "imd", "geometry"} <= set(out.columns)
+    assert not {"cls", "IMD"} & set(out.columns)
+    assert out.geometry.name == "geometry"
+    table = pd.DataFrame({"a": [1], "b": [2]})
+    assert 'no column "c"' in error_of("table/rename_columns", data=table, mapping="c=d")
+    assert 'two columns would be called "b"' in error_of(
+        "table/rename_columns", data=table, mapping="a=b"
+    )
+    assert "geometry column" in error_of(
+        "table/rename_columns", data=sample_points, mapping="geometry=geom"
+    )
+    assert "name=value" in error_of("table/rename_columns", data=table, mapping="a")
+
+
+def test_delete_columns(sample_points: gpd.GeoDataFrame) -> None:
+    out = ok("table/delete_columns", data=sample_points, columns="cls, IMD")["remaining"]
+    assert list(out.columns) == [c for c in sample_points.columns if c not in ("cls", "IMD")]
+    assert "always keeps it" in error_of(
+        "table/delete_columns", data=sample_points, columns="geometry"
+    )
+    table = pd.DataFrame({"a": [1], "b": [2]})
+    assert 'no column "c"' in error_of("table/delete_columns", data=table, columns="c")
+    assert "at least one column" in error_of("table/delete_columns", data=table, columns=" ,")
+
+
+# ── Merge Rows, Group & Summarize, Table to Points (0.1.x) ───────────────────
+
+
+def test_merge_rows_tables() -> None:
+    first = pd.DataFrame({"id": [1, 2], "v": [1.0, 2.0]})
+    first.attrs["feature_columns"] = ["v"]
+    second = pd.DataFrame({"id": [3], "w": ["x"]})
+    merged = ok("table/merge_rows", tables=[first, second])["merged"]
+    assert type(merged) is pd.DataFrame
+    assert merged["id"].tolist() == [1, 2, 3]
+    assert np.isnan(merged["v"].iloc[2]) and merged["w"].iloc[2] == "x"
+    assert merged.attrs["feature_columns"] == ["v"]
+
+
+def test_merge_rows_vectors_reprojects_to_the_first(sample_points: gpd.GeoDataFrame) -> None:
+    head, tail = sample_points.iloc[:5], sample_points.iloc[5:]
+    result = run_builtin("table/merge_rows", tables=[head, tail.to_crs("EPSG:4326")])
+    assert result.ok, result.error
+    assert "input 2 reprojected from EPSG:4326 to EPSG:32632" in result.log
+    merged = result.outputs["merged"]
+    assert isinstance(merged, gpd.GeoDataFrame) and merged.crs == sample_points.crs
+    assert merged.geometry.name == "geometry"
+    assert merged["id"].tolist() == sample_points["id"].tolist()
+    dist = merged.geometry.distance(sample_points.geometry.reset_index(drop=True))
+    assert dist.max() < 1e-3
+
+
+def test_merge_rows_needs_one_kind(sample_points: gpd.GeoDataFrame) -> None:
+    table = pd.DataFrame(sample_points.drop(columns="geometry"))
+    message = error_of("table/merge_rows", tables=[sample_points, table])
+    assert "all Tables or all Vectors, not a mix (Vector, Table)" in message
+    assert "nothing to merge" in error_of("table/merge_rows", tables=[])
+
+
+def test_group_summarize(sample_points: gpd.GeoDataFrame) -> None:
+    summary = "IMD=mean, n=count, IMD_max=max(IMD), sd=std(IMD), total=sum(IMD)"
+    table = ok("table/group_summarize", data=sample_points, by="cls", summary=summary)["table"]
+    assert type(table) is pd.DataFrame
+    assert list(table.columns) == ["cls", "IMD", "n", "IMD_max", "sd", "total"]
+    expected = sample_points.groupby("cls")["IMD"]
+    assert table["cls"].tolist() == sorted(sample_points["cls"].unique())
+    assert np.allclose(table["IMD"], expected.mean().to_numpy())
+    assert table["n"].tolist() == expected.size().tolist()
+    assert np.allclose(table["IMD_max"], expected.max().to_numpy())
+    assert np.allclose(table["sd"], expected.std().to_numpy(), equal_nan=True)
+    assert table["n"].sum() == len(sample_points)
+
+
+def test_group_summarize_whole_table_and_errors() -> None:
+    data = pd.DataFrame({"g": ["a", "a", "b"], "v": [1.0, np.nan, 5.0], "s": ["x", "y", "z"]})
+    one = ok("table/group_summarize", data=data, summary="n=count, ok=count(v), v=median")
+    assert one["table"].to_dict("records") == [{"n": 3, "ok": 2, "v": 3.0}]
+    first = ok("table/group_summarize", data=data, by="g", summary="s=min")["table"]
+    assert first["s"].tolist() == ["x", "z"]
+
+    def error(**values: Any) -> str:
+        return error_of("table/group_summarize", data=data, **values)
+
+    assert '"v=mode": "mode" is not a summary' in error(summary="v=mode")
+    assert 'no column "x"' in error(summary="x=mean")
+    assert 'column "s" is not numeric' in error(summary="s=mean")
+    assert 'no column "h" to group by' in error(by="h", summary="n=count")
+    assert '"g" is a group column' in error(by="g", summary="g=count")
+
+
+def test_table_to_points() -> None:
+    table = pd.DataFrame(
+        {
+            "name": ["a", "b", "c", "d"],
+            "lon": [9.1, 9.2, np.nan, 9.3],
+            "lat": [45.4, 45.5, 45.6, None],
+        }
+    )
+    result = run_builtin("table/table_to_points", table=table, x="lon", y="lat")
+    assert result.ok, result.error
+    points = result.outputs["points"]
+    assert isinstance(points, gpd.GeoDataFrame) and points.crs.to_epsg() == 4326
+    assert points["name"].tolist() == ["a", "b"]
+    assert (points.geometry.x.tolist(), points.geometry.y.tolist()) == ([9.1, 9.2], [45.4, 45.5])
+    assert "2 points, 2 rows without x/y dropped" in result.log
+    utm = pd.DataFrame({"x": [500_000], "y": [5_000_000]})
+    out = ok("table/table_to_points", table=utm, crs="EPSG:32632")["points"]
+    assert out.crs.to_epsg() == 32632
+    assert 'no column "x" for x' in error_of("table/table_to_points", table=table)
+    assert 'the x column "name" must hold numbers' in error_of(
+        "table/table_to_points", table=table, x="name", y="lat"
+    )

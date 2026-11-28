@@ -101,7 +101,8 @@ def test_the_editable_ports_example_sees_added_inputs(synthetic_data: dict[str, 
     assert total.rio.crs == predictors.rio.crs and total.sizes["band"] == 1
     expected = 2 * a.values + slope.values + 0.5 * 10
     np.testing.assert_allclose(total.values, expected, rtol=1e-6, equal_nan=True)
-    assert result.log == ["2 × a + 1 × slope + 0.5 × c"]
+    # newer dask/xarray may add warning lines to the log; the printed line is what counts
+    assert "2 × a + 1 × slope + 0.5 × c" in result.log
 
     result = run_component(spec, {"a": predictors, "slope": slope, "c": 1})
     assert not result.ok and '"a" has 8 bands' in str(result.error)

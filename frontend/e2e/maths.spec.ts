@@ -38,9 +38,10 @@ test("Slider → Multiply → Greater Than → Panel follows the slider after Ru
   await expect(page.getByTestId(`panel-text-${panel}`)).toHaveText("True"); // 5 × 2 > 6
 
   // move the slider down to 2: 2 × 2 = 4 is below the threshold
-  const range = page.getByTestId(`node-${slider}`).locator("input[type=range]");
-  await range.focus();
-  for (let i = 0; i < 3; i++) await range.press("ArrowLeft");
+  // through the slider's dialog: single key presses can be lost while the node re-renders
+  await page.getByTestId(`slider-value-${slider}`).dblclick();
+  await page.getByTestId("slider-value").fill("2");
+  await page.getByTestId("slider-ok").click();
   await expect(page.getByTestId(`slider-value-${slider}`)).toHaveText("2");
   await expect(page.getByTestId(`node-${panel}`)).toHaveAttribute("data-state", "out_of_date");
   await page.getByTestId("run").click();

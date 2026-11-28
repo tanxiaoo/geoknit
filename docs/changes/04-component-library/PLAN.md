@@ -64,9 +64,9 @@ one tab at a time.
 
 ## Step 4: Vector (0.1.0 rows)
 
-- [ ] Centroid, Random Points in Polygon, Buffer, Clip, Difference,
+- [x] Centroid, Random Points in Polygon, Buffer, Clip, Difference,
       Intersection
-- [ ] CRS rule: second input reprojected with a log line; geographic CRS
+- [x] CRS rule: second input reprojected with a log line; geographic CRS
       refused for distances
 
 **Done when** (pytest):
@@ -78,7 +78,7 @@ one tab at a time.
 
 ## Step 5: Raster (0.1.0 rows)
 
-- [ ] Build Multiband, Rename Bands, Raster Calculator (editable ports,
+- [x] Build Multiband, Rename Bands, Raster Calculator (editable ports,
       `a[2]` / `a["B8"]`, nodata propagation, lazy)
 
 **Done when** (pytest):

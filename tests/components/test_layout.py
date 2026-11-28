@@ -136,7 +136,10 @@ def test_tabs_groups_and_order_of_the_builtins(builtins: Registry) -> None:
     assert raster == [
         "builtin/raster/read_raster",
         "builtin/raster/write_raster",
+        "builtin/raster/build_multiband",
         "builtin/raster/band_select",
+        "builtin/raster/rename_bands",
+        "builtin/raster/raster_calculator",
         "builtin/raster/reclassify",
         "builtin/raster/clip",
         "builtin/raster/align_raster",

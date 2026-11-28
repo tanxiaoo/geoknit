@@ -14,6 +14,7 @@ from geoknit.core.types import RASTER_CHUNKS, raster_band_names
 __all__ = [
     "RASTER_CHUNKS",
     "band_indices",
+    "check_same_grid",
     "invalid_mask",
     "nodata_value",
     "raster_band_names",
@@ -57,6 +58,39 @@ def select_bands(raster: Any, bands: str | list[Any]) -> Any:
     out = out.assign_coords(band=list(range(1, len(idx) + 1)))
     out.attrs["long_name"] = tuple(names[i] for i in idx)
     return out
+
+
+def check_same_grid(rasters: dict[str, Any], hint: str = "use Align Raster first") -> None:
+    """Raise ``ValueError`` unless all ``rasters`` (label → raster) share one grid.
+
+    The grid is the CRS, the pixel transform and the size in pixels. The message
+    names the first raster that differs, what differs, and ``hint``.
+    """
+    import rioxarray  # noqa: F401  (registers .rio)
+
+    items = list(rasters.items())
+    if len(items) < 2:
+        return
+    first_label, first = items[0]
+
+    def grid(da: Any) -> tuple[Any, tuple[float, ...], tuple[int, int]]:
+        return da.rio.crs, tuple(da.rio.transform())[:6], (int(da.sizes["y"]), int(da.sizes["x"]))
+
+    crs0, transform0, shape0 = grid(first)
+    for label, da in items[1:]:
+        crs, transform, shape = grid(da)
+        if crs != crs0:
+            what = f"CRS {crs} vs {crs0}"
+        elif shape != shape0:
+            what = f"size {shape[1]} × {shape[0]} px vs {shape0[1]} × {shape0[0]} px"
+        elif not all(
+            abs(a - b) <= 1e-9 * max(1.0, abs(b))
+            for a, b in zip(transform, transform0, strict=True)
+        ):
+            what = "pixel size or position"
+        else:
+            continue
+        raise ValueError(f"{label} is not on the grid of {first_label} ({what}): {hint}")
 
 
 def nodata_value(raster: Any) -> Any:

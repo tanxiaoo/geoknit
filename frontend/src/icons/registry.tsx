@@ -21,10 +21,12 @@ import {
   Hash,
   List,
   ListOrdered,
+  LocateFixed,
   Merge,
   Minus,
   Plus,
   Rainbow,
+  Scissors,
   Sigma,
   SlidersHorizontal,
   StickyNote,
@@ -44,8 +46,13 @@ import {
 import { componentIconUrl } from "../api";
 import { strings } from "../strings";
 
+import gisBuffer from "./vendor/gis/buffer.svg?raw";
 import gisColor from "./vendor/gis/color.svg?raw";
+import gisDifference from "./vendor/gis/difference.svg?raw";
+import gisIntersection from "./vendor/gis/intersection.svg?raw";
+import gisLayerAlt from "./vendor/gis/layer-alt.svg?raw";
 import gisLayerDownload from "./vendor/gis/layer-download.svg?raw";
+import gisLayerStack from "./vendor/gis/layer-stack.svg?raw";
 import gisLayers from "./vendor/gis/layers.svg?raw";
 import gisLayersPoi from "./vendor/gis/layers-poi.svg?raw";
 import gisMap from "./vendor/gis/map.svg?raw";
@@ -62,6 +69,7 @@ import gisSearchAttribtues from "./vendor/gis/search-attribtues.svg?raw";
 import gisSelectExtent from "./vendor/gis/select-extent.svg?raw";
 import gisSnap from "./vendor/gis/snap.svg?raw";
 import gisSplit from "./vendor/gis/split.svg?raw";
+import gisTags from "./vendor/gis/tags.svg?raw";
 import tablerBrandPython from "./vendor/tabler/brand-python.svg?raw";
 import tablerColumnInsertRight from "./vendor/tabler/column-insert-right.svg?raw";
 import tablerListSearch from "./vendor/tabler/list-search.svg?raw";
@@ -130,8 +138,13 @@ function lucide(name: string, Lucide: LucideIcon): [string, IconEntry] {
 /** Every available icon name, sorted. */
 export const ICONS: Record<string, IconEntry> = Object.fromEntries(
   [
+    gis("buffer", gisBuffer),
     gis("color", gisColor),
+    gis("difference", gisDifference),
+    gis("intersection", gisIntersection),
+    gis("layer-alt", gisLayerAlt),
     gis("layer-download", gisLayerDownload),
+    gis("layer-stack", gisLayerStack),
     gis("layers", gisLayers),
     gis("layers-poi", gisLayersPoi),
     gis("map", gisMap),
@@ -148,6 +161,7 @@ export const ICONS: Record<string, IconEntry> = Object.fromEntries(
     gis("select-extent", gisSelectExtent),
     gis("snap", gisSnap),
     gis("split", gisSplit),
+    gis("tags", gisTags),
     lucide("arrow-down-wide-narrow", ArrowDownWideNarrow),
     lucide("arrow-up-narrow-wide", ArrowUpNarrowWide),
     lucide("calculator", Calculator),
@@ -159,10 +173,12 @@ export const ICONS: Record<string, IconEntry> = Object.fromEntries(
     lucide("hash", Hash),
     lucide("list", List),
     lucide("list-ordered", ListOrdered),
+    lucide("locate-fixed", LocateFixed),
     lucide("merge", Merge),
     lucide("minus", Minus),
     lucide("plus", Plus),
     lucide("rainbow", Rainbow),
+    lucide("scissors", Scissors),
     lucide("sigma", Sigma),
     lucide("sliders-horizontal", SlidersHorizontal),
     lucide("sticky-note", StickyNote),

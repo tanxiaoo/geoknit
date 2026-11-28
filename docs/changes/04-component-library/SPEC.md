@@ -171,17 +171,17 @@ stated.
 | Files | Read Vector ✓ | path | vector | | `gis:shape-file` | 0.1.0 |
 | Files | Write Vector ✓ | vector, path | file | | `gis:layer-upload` | 0.1.0 |
 | CRS | Reproject ✓ | vector, crs | reprojected | | `gis:proj-geo` | 0.1.0 |
-| Points | Centroid | vector | centroids: Vector | inside=False (True = a point guaranteed inside, `representative_point`); attributes kept | `lucide:locate-fixed` | 0.1.0 |
-| Points | Random Points in Polygon | polygons: Vector, n: Number, seed: Number | points: Vector | per="polygon" (n each) \| "total" (n spread by area); min_distance=0; `id` and the polygon's attributes kept | `gis:multipoint` | 0.1.0 |
+| Points | Centroid ✓ | vector | centroids: Vector | inside=False (True = a point guaranteed inside, `representative_point`); attributes kept | `lucide:locate-fixed` | 0.1.0 |
+| Points | Random Points in Polygon ✓ | polygons: Vector, n: Number, seed: Number | points: Vector | per="polygon" (n each) \| "total" (n spread by area); min_distance=0; `id` and the polygon's attributes kept | `gis:multipoint` | 0.1.0 |
 | Points | Vertices | vector | points: Vector | | `gis:polygon-pt` | 0.1.x |
-| Geometry | Buffer | vector, distance: Number | buffered | resolution=16, cap="round" (round \| flat \| square), dissolve=False | `gis:buffer` | 0.1.0 |
+| Geometry | Buffer ✓ | vector, distance: Number | buffered | resolution=16, cap="round" (round \| flat \| square), dissolve=False | `gis:buffer` | 0.1.0 |
 | Geometry | Dissolve | vector, by: Text | dissolved | empty `by` → one feature | `lucide:combine` | 0.1.x |
 | Geometry | Simplify | vector, tolerance: Number | simplified | preserve_topology=True | `gis:simplify` | 0.1.x |
 | Geometry | Convex Hull | vector | hulls | per_feature=True | `gis:convex-hull` | 0.1.x |
 | Geometry | Area & Length | vector | measured | adds `area`, `length` in CRS units | `gis:measure-area` | 0.1.x |
-| Overlay | Clip | vector, mask: Vector | clipped | keeps only the parts inside the mask | `lucide:scissors` | 0.1.0 |
-| Overlay | Difference | vector, other: Vector | difference | parts of `vector` not in `other` | `gis:difference` | 0.1.0 |
-| Overlay | Intersection | vector, other: Vector | intersection | attributes of both, `_other` suffix on clashes | `gis:intersection` | 0.1.0 |
+| Overlay | Clip ✓ | vector, mask: Vector | clipped | keeps only the parts inside the mask | `lucide:scissors` | 0.1.0 |
+| Overlay | Difference ✓ | vector, other: Vector | difference | parts of `vector` not in `other` | `gis:difference` | 0.1.0 |
+| Overlay | Intersection ✓ | vector, other: Vector | intersection | attributes of both, `_other` suffix on clashes | `gis:intersection` | 0.1.0 |
 | Overlay | Union | vector, other: Vector | union | | `gis:union` | 0.1.x |
 | Overlay | Spatial Join | vector, other: Vector | joined | predicate="intersects" (intersects \| within \| contains \| nearest) | `gis:search-feature` | 0.1.x |
 
@@ -195,10 +195,10 @@ tags, section 8).
 |-------|-----------|--------|---------|------------------|------|---------|
 | Files | Read Raster ✓ | path | raster | | `gis:layer-download` | 0.1.0 |
 | Files | Write Raster ✓ | map, path | file | | `gis:layer-upload` | 0.1.0 |
-| Bands | Build Multiband | rasters: Raster (list) | stacked: Raster | same grid required, else error suggesting Align Raster; band names kept, duplicates get `_2`, `_3`; names="" renames all (`"B4, B8"`) | `gis:layer-stack` | 0.1.0 |
+| Bands | Build Multiband ✓ | rasters: Raster (list) | stacked: Raster | same grid required, else error suggesting Align Raster; band names kept, duplicates get `_2`, `_3`; names="" renames all (`"B4, B8"`) | `gis:layer-stack` | 0.1.0 |
 | Bands | Band Select ✓ | raster, bands | selected | by numbers `"1,2"` or names `"A00,A05"` | `gis:layer-alt` | 0.1.0 |
-| Bands | Rename Bands | raster, names: Text | renamed | count must match | `gis:tags` | 0.1.0 |
-| Calculate | Raster Calculator | editable (Raster, Number); starts with a: Raster | result: Raster | expression="a"; `a` = band 1 of a single-band raster, `a[2]` / `a["B8"]` pick a band (a multi-band `a` used bare → error listing its bands); all rasters on one grid; nodata in any input → nodata out; dtype="float32"; nodata=-9999; lazy (dask), never loads whole rasters | `lucide:calculator` | 0.1.0 |
+| Bands | Rename Bands ✓ | raster, names: Text | renamed | count must match | `gis:tags` | 0.1.0 |
+| Calculate | Raster Calculator ✓ | editable (Raster, Number); starts with a: Raster | result: Raster | expression="a"; `a` = band 1 of a single-band raster, `a[2]` / `a["B8"]` pick a band (a multi-band `a` used bare → error listing its bands); all rasters on one grid; nodata in any input → nodata out; dtype="float32"; nodata=-9999; lazy (dask), never loads whole rasters | `lucide:calculator` | 0.1.0 |
 | Calculate | Reclassify ✓ | raster, breaks | classes | | `gis:layer-landcover` | 0.1.0 |
 | Extent | Clip ✓ | raster, aoi | clipped | | `gis:select-extent` | 0.1.0 |
 | Extent | Align Raster ✓ | source, reference | raster | | `gis:snap` | 0.1.0 |

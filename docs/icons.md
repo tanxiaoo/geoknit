@@ -16,8 +16,13 @@ Sets, in the order GeoKnit chooses from them: [Font-GIS](https://github.com/Vigl
 
 | Icon | Name | Set |
 |------|------|-----|
+| <img src="icons/gis-buffer.svg" width="24" height="24" alt=""> | `gis:buffer` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-color.svg" width="24" height="24" alt=""> | `gis:color` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-difference.svg" width="24" height="24" alt=""> | `gis:difference` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-intersection.svg" width="24" height="24" alt=""> | `gis:intersection` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-layer-alt.svg" width="24" height="24" alt=""> | `gis:layer-alt` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-layer-download.svg" width="24" height="24" alt=""> | `gis:layer-download` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-layer-stack.svg" width="24" height="24" alt=""> | `gis:layer-stack` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-layers.svg" width="24" height="24" alt=""> | `gis:layers` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-layers-poi.svg" width="24" height="24" alt=""> | `gis:layers-poi` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-map.svg" width="24" height="24" alt=""> | `gis:map` | Font-GIS (CC BY 4.0) |
@@ -34,6 +39,7 @@ Sets, in the order GeoKnit chooses from them: [Font-GIS](https://github.com/Vigl
 | <img src="icons/gis-select-extent.svg" width="24" height="24" alt=""> | `gis:select-extent` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-snap.svg" width="24" height="24" alt=""> | `gis:snap` | Font-GIS (CC BY 4.0) |
 | <img src="icons/gis-split.svg" width="24" height="24" alt=""> | `gis:split` | Font-GIS (CC BY 4.0) |
+| <img src="icons/gis-tags.svg" width="24" height="24" alt=""> | `gis:tags` | Font-GIS (CC BY 4.0) |
 | <img src="icons/lucide-arrow-down-wide-narrow.svg" width="24" height="24" alt=""> | `lucide:arrow-down-wide-narrow` | Lucide (ISC) |
 | <img src="icons/lucide-arrow-up-narrow-wide.svg" width="24" height="24" alt=""> | `lucide:arrow-up-narrow-wide` | Lucide (ISC) |
 | <img src="icons/lucide-calculator.svg" width="24" height="24" alt=""> | `lucide:calculator` | Lucide (ISC) |
@@ -45,10 +51,12 @@ Sets, in the order GeoKnit chooses from them: [Font-GIS](https://github.com/Vigl
 | <img src="icons/lucide-hash.svg" width="24" height="24" alt=""> | `lucide:hash` | Lucide (ISC) |
 | <img src="icons/lucide-list.svg" width="24" height="24" alt=""> | `lucide:list` | Lucide (ISC) |
 | <img src="icons/lucide-list-ordered.svg" width="24" height="24" alt=""> | `lucide:list-ordered` | Lucide (ISC) |
+| <img src="icons/lucide-locate-fixed.svg" width="24" height="24" alt=""> | `lucide:locate-fixed` | Lucide (ISC) |
 | <img src="icons/lucide-merge.svg" width="24" height="24" alt=""> | `lucide:merge` | Lucide (ISC) |
 | <img src="icons/lucide-minus.svg" width="24" height="24" alt=""> | `lucide:minus` | Lucide (ISC) |
 | <img src="icons/lucide-plus.svg" width="24" height="24" alt=""> | `lucide:plus` | Lucide (ISC) |
 | <img src="icons/lucide-rainbow.svg" width="24" height="24" alt=""> | `lucide:rainbow` | Lucide (ISC) |
+| <img src="icons/lucide-scissors.svg" width="24" height="24" alt=""> | `lucide:scissors` | Lucide (ISC) |
 | <img src="icons/lucide-sigma.svg" width="24" height="24" alt=""> | `lucide:sigma` | Lucide (ISC) |
 | <img src="icons/lucide-sliders-horizontal.svg" width="24" height="24" alt=""> | `lucide:sliders-horizontal` | Lucide (ISC) |
 | <img src="icons/lucide-sticky-note.svg" width="24" height="24" alt=""> | `lucide:sticky-note` | Lucide (ISC) |

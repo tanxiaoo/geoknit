@@ -33,11 +33,14 @@ Table:
 Vector:
   Files: [builtin/vector/read_vector, builtin/vector/write_vector]
   CRS: [builtin/vector/reproject]
+  Points: [builtin/vector/centroid, builtin/vector/random_points_in_polygon]
+  Geometry: [builtin/vector/buffer]
+  Overlay: [builtin/vector/clip, builtin/vector/difference, builtin/vector/intersection]
 
 Raster:
   Files: [builtin/raster/read_raster, builtin/raster/write_raster]
-  Bands: [builtin/raster/band_select]
-  Calculate: [builtin/raster/reclassify]
+  Bands: [builtin/raster/build_multiband, builtin/raster/band_select, builtin/raster/rename_bands]
+  Calculate: [builtin/raster/raster_calculator, builtin/raster/reclassify]
   Extent: [builtin/raster/clip, builtin/raster/align_raster]
 
 Sampling:

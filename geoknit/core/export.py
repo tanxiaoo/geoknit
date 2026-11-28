@@ -54,6 +54,7 @@ VENDOR_FILES: dict[str, str] = {
     "geoknit.helpers.parsing": "helpers/parsing.py",
     "geoknit.helpers.raster": "helpers/raster.py",
     "geoknit.helpers.sampling": "helpers/sampling.py",
+    "geoknit.helpers.vector": "helpers/vector.py",
     "geoknit.helpers.model": "helpers/model.py",
 }
 """Modules copied into the script, in dependency order."""

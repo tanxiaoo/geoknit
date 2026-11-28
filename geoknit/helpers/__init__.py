@@ -11,6 +11,7 @@ from geoknit.helpers.parsing import (
 from geoknit.helpers.raster import (
     RASTER_CHUNKS,
     band_indices,
+    check_same_grid,
     invalid_mask,
     nodata_value,
     raster_band_names,
@@ -18,16 +19,20 @@ from geoknit.helpers.raster import (
     write_cog,
 )
 from geoknit.helpers.sampling import PointValues, pixel_of, values_at_points
+from geoknit.helpers.vector import PROJECTED_HINT, match_crs, require_projected
 
 __all__ = [
     "EXPR_FUNCTIONS",
+    "PROJECTED_HINT",
     "RASTER_CHUNKS",
     "PointValues",
     "Rule",
     "band_indices",
+    "check_same_grid",
     "class_dtype",
     "classify",
     "invalid_mask",
+    "match_crs",
     "nodata_value",
     "parse_breaks",
     "parse_coords",
@@ -36,6 +41,7 @@ __all__ = [
     "parse_positions",
     "pixel_of",
     "raster_band_names",
+    "require_projected",
     "safe_eval",
     "select_bands",
     "table_eval",

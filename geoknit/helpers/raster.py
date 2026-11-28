@@ -113,6 +113,23 @@ def invalid_mask(values: Any, nodata: Any) -> Any:
     return bad
 
 
+def bounds_window(
+    bounds: Any, transform: Any, height: int, width: int
+) -> tuple[int, int, int, int]:
+    """The pixel rows and columns ``(r0, r1, c0, c1)`` covering ``bounds``
+    (minx, miny, maxx, maxy), clipped to the grid; empty when ``r1 <= r0`` or
+    ``c1 <= c0``. Works whichever way the rows run (y down or up)."""
+    import math
+
+    inv = ~transform
+    corners = [inv * (x, y) for x in (bounds[0], bounds[2]) for y in (bounds[1], bounds[3])]
+    c0 = max(math.floor(min(c for c, _ in corners)), 0)
+    c1 = min(math.ceil(max(c for c, _ in corners)), width)
+    r0 = max(math.floor(min(r for _, r in corners)), 0)
+    r1 = min(math.ceil(max(r for _, r in corners)), height)
+    return int(r0), int(r1), int(c0), int(c1)
+
+
 def write_cog(raster: Any, path: str | Path, compress: str = "deflate") -> Path:
     """Write ``raster`` as a Cloud Optimized GeoTIFF, window by window.
 

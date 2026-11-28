@@ -867,10 +867,17 @@ Rules shared by the built-ins:
   (`a[1]`, `a["B8"]`), and the functions `abs round min max sqrt exp log
   log10 sin cos tan floor ceil clip where isnan` plus `pi` and `e`
   (`EXPR_FUNCTIONS`). Anything else (attributes, imports, lambdas, other
-  calls, unknown names) is an error naming the offending part. The names are
-  the component's inputs, which the user adds and renames (editable ports,
-  section 4), so the code calls `safe_eval(expression, INPUTS)`; Format calls
-  `template.format(**INPUTS)`. Table expressions (`table_eval`) use the
+  calls, unknown names) is an error naming the offending part. Text can be
+  compared and joined with `+` but not used with `* % **`. Limits, each a
+  `ValueError`: at most 2000 characters (`EXPR_MAX_LENGTH`) and 200 levels
+  of nesting; a `*` or `**` of whole numbers whose result would have more
+  than 4300 digits is refused before it is computed (`2**-100000` is fine:
+  it is a float), and a result beyond the float range is "too large". The
+  names are the component's inputs, which the user adds and renames
+  (editable ports, section 4), so the code calls `safe_eval(expression,
+  INPUTS)`; Format fills `template` with `INPUTS` (only `{name}` fields, also
+  inside a format spec as in `{a:>{w}}`; widths and precisions at most
+  1000). Table expressions (`table_eval`) use the
   columns as names, and any column in backticks (`` `land cover` == 2 ``);
   `geometry` is not a name. The evaluator is vendored on export with the
   other helpers (section 10).
@@ -934,16 +941,16 @@ Components are listed by tab and group, in ribbon order
 | Sets › List | List Length | items: Any (list) | length: Number | |
 | Sets › List | Sort List | items: Any (list) | sorted: `{like: items}` (list) | reverse=False; Numbers or Text only (not mixed), else an error |
 | Sets › List | Reverse List | items: Any (list) | reversed: `{like: items}` (list) | last element first |
-| Sets › List | Series | start, step, count: Number | values: Number (list) | start=0, step=1, count=10 |
+| Sets › List | Series | start, step, count: Number | values: Number (list) | start=0, step=1, count=10 (at most 100000, also when wired) |
 | Sets › List | Merge Lists | items: Any (list) | merged: `{like: items}` (list) | a list input already merges its wires (in wire order, a list wire's elements in place); this names the step; all wires one type |
 | Sets › Text | Concatenate | parts: Text (list) | text: Text | separator="" (put between the parts) |
-| Sets › Text | Format | editable (Text, Number); starts with a | text: Text | `ports: {inputs: editable}`; template="{a}_{b}.tif" (`template.format(**INPUTS)`); a name with no input is an error naming the inputs |
+| Sets › Text | Format | editable (Text, Number); starts with a | text: Text | `ports: {inputs: editable}`; template="{a}_{b}.tif" (`str.format` over `INPUTS`); only input names in braces, also in a nested spec (`{a:>{w}}`); widths and precisions at most 1000; a name with no input is an error naming the inputs |
 | Sets › Text | Split Text | text: Text | parts: Text (list) | separator="," (empty: any run of whitespace), strip=True; empty parts kept (`"a,,b"` gives three); an empty text gives an empty list |
 | Table › Files | Read Table | path: Text | table: Table | CSV/TSV (separator sniffed) and Parquet; another extension is an error naming them (no XLSX) |
 | Table › Files | Write Table | table: Table \| Vector, path: Text (`file: write`) | file: Text | format from the extension (.csv, .tsv, .parquet); a Vector writes its attributes plus a WKT `geometry` column to CSV/TSV, and GeoParquet to .parquet |
 | Table › Rows | Add Row | data: Table \| Vector, values: Text, geometry: Vector (optional) | added: `{like: data}` | values as `name=value; name=value`, typed like the columns; a Vector needs `geometry` (its first feature) |
 | Table › Rows | Delete Rows | data, rows: Text | remaining: `{like: data}` | positions and ranges (`"0, 3, 5-9"`, see above) |
-| Table › Rows | Select Rows | data, where: Text | selected: `{like: data}` | an expression over the columns, e.g. `cls == 3 and IMD > 50`; invert=False; logs kept/total |
+| Table › Rows | Select Rows | data, where: Text | selected: `{like: data}` | an expression over the columns, e.g. `cls == 3 and IMD > 50`; invert=False; a row with a missing value in a column the expression uses never matches, also with `not` or invert (unless the expression uses `isnan`); logs kept/total |
 | Table › Rows | Sort Rows | data, by: Text | sorted: `{like: data}` | `"IMD, -area"` (`-` = descending) |
 | Table › Rows | Sample Rows | data, n, seed: Number | sampled: `{like: data}` | n=100, seed=42; fraction=None (e.g. 0.1 keeps 10 %, instead of n); no repeats, row order kept; asking for more rows than there are is an error |
 | Table › Columns | Select Columns | data, columns: Text | selected: `{like: data}` | `"a, b"`; a Vector's geometry is always kept |
@@ -952,7 +959,7 @@ Components are listed by tab and group, in ribbon order
 | Table › Columns | Delete Columns | data, columns: Text | remaining: `{like: data}` | `"tmp, notes"`; a Vector's geometry cannot be deleted |
 | Table › Combine | Join | data, other: Table, on: Text | joined: `{like: data}` | how="left" (left \| inner); `"id"` or `"left_id=right_id"`; clashing names get `_other` |
 | Table › Combine | Merge Rows | tables: Table \| Vector (list) | merged: `{like: tables}` | rows stacked in wire order; all Tables or all Vectors, else an error; columns matched by name (missing ones empty); Vectors reprojected to the CRS of the first; the first input's `attrs` kept |
-| Table › Combine | Group & Summarize | data, by: Text, summary: Text | table: Table | by="" (one row for the whole table), summary="n=count"; items `IMD=mean`, `IMD_max=max(IMD)`, `n=count`, `n_ok=count(IMD)`; functions count sum mean median min max std (sample); missing values skipped, a missing group value is a group; a Vector gives a Table |
+| Table › Combine | Group & Summarize | data, by: Text, summary: Text | table: Table | by="" (one row for the whole table), summary="n=count"; items `IMD=mean`, `IMD_max=max(IMD)`, `n=count` (or `n=count()`), `n_ok=count(IMD)`; functions count sum mean median min max std (sample); missing values skipped, a missing group value is a group; a Vector gives a Table |
 | Table › Convert | Attributes | vector: Vector | table: Table | the attribute table without geometry; add_xy=False (centroid x, y columns) |
 | Table › Convert | Table to Points | table: Table, x, y, crs: Text | points: Vector | x="x", y="y" (column names), crs="EPSG:4326"; all columns kept; rows with a missing or non-finite x or y dropped and counted |
 | Vector › Files | Read Vector | path: Text | vector | layer=None |
@@ -966,7 +973,7 @@ Components are listed by tab and group, in ribbon order
 | Vector › Geometry | Simplify | vector, tolerance: Number | simplified: Vector | tolerance=10 in CRS units (a geographic CRS is refused); preserve_topology=True; Douglas-Peucker |
 | Vector › Geometry | Convex Hull | vector | hulls: Vector | per_feature=True (False: one hull around all features, without attributes) |
 | Vector › Geometry | Area & Length | vector | measured: Vector | adds columns `area` and `length` (a polygon's perimeter) in CRS units (a geographic CRS is refused); an existing column of that name is an error |
-| Vector › Overlay | Clip | vector, mask: Vector | clipped: Vector | keeps the parts inside the mask |
+| Vector › Overlay | Clip | vector, mask: Vector | clipped: Vector | keeps the parts inside the mask, of each feature's own kind (a polygon only touching the mask is dropped, not made a line) |
 | Vector › Overlay | Difference | vector, other: Vector | difference: Vector | the parts of `vector` not in `other`; may be empty |
 | Vector › Overlay | Intersection | vector, other: Vector | intersection: Vector | attributes of both, `_other` on clashing names |
 | Vector › Overlay | Union | vector, other: Vector | union: Vector | every piece of both; where they overlap, the attributes of both (`_other` on clashing names), elsewhere missing values for the other's |
@@ -976,14 +983,14 @@ Components are listed by tab and group, in ribbon order
 | Raster › Bands | Build Multiband | rasters: Raster (list) | stacked: Raster | one grid required, else an error suggesting Align Raster; band names kept, duplicates get `_2`, `_3`; names="" renames all (`"B4, B8"`) |
 | Raster › Bands | Band Select | raster, bands: Text | selected: Raster | bands as "1,2,3" or names |
 | Raster › Bands | Rename Bands | raster, names: Text | renamed: Raster | `"B4, B8"`; the count must match the bands |
-| Raster › Calculate | Raster Calculator | editable (Raster, Number); starts with a: Raster | result: Raster | `ports: {inputs: editable}`; expression="a" (`safe_eval` over `INPUTS`): `a` is band 1 of a 1-band raster, `a[2]` / `a["B8"]` pick a band (a multi-band `a` used bare is an error listing its bands); all rasters on one grid; NaN or nodata in any input gives nodata; dtype="float32", nodata=-9999; lazy (dask) |
+| Raster › Calculate | Raster Calculator | editable (Raster, Number); starts with a: Raster | result: Raster | `ports: {inputs: editable}`; expression="a" (`safe_eval` over `INPUTS`): `a` is band 1 of a 1-band raster, `a[2]` / `a["B8"]` pick a band, `a[-1]` the last (a multi-band `a` used bare is an error listing its bands); all rasters on one grid; NaN or nodata in any input gives nodata; dtype="float32", nodata=-9999; lazy (dask) |
 | Raster › Calculate | Reclassify | raster, breaks: Text | classes: Raster | no_match, dtype |
 | Raster › Extent | Clip | raster, aoi: Vector | clipped: Raster | all_touched=False; AOI reprojected to the raster CRS |
 | Raster › Extent | Align Raster | source, reference: Raster | raster | resampling="nearest"; reads the whole source (not lazy) |
-| Raster › Extent | Reproject Raster | raster, crs: Text | reprojected: Raster | resolution=None (in the new CRS's units; None keeps about the same detail), resampling="nearest" (nearest \| bilinear \| cubic \| average \| mode); reads the whole raster (not lazy) |
-| Raster › Convert | Zonal Statistics | raster, zones: Vector | stats: Vector | the zones with columns `<band>_<stat>` (e.g. `IMD_mean`); stats="mean, min, max, count" (count sum mean min max std median range majority), band=1, all_touched=False; reads each zone's window; nodata left out; a zone without valid pixels gets count 0 |
-| Raster › Convert | Rasterize | vector, reference: Raster, field: Text | raster: Raster | on the reference grid; field="" (burn 1) or a numeric column; all_touched=False, fill=0; where features overlap the last wins; lazy (one window at a time) |
-| Raster › Convert | Polygonize | raster | polygons: Vector | band=1, connectivity=4 (4 \| 8); one polygon per connected run of equal pixels, a `value` column; nodata skipped; reads the whole band (meant for class maps) |
+| Raster › Extent | Reproject Raster | raster, crs: Text | reprojected: Raster | resolution=None (in the new CRS's units; None keeps about the same detail), resampling="nearest" (nearest \| bilinear \| cubic \| average \| mode; another name is an error listing them); reads the whole raster (not lazy) |
+| Raster › Convert | Zonal Statistics | raster, zones: Vector | stats: Vector | the zones with columns `<band>_<stat>` (e.g. `IMD_mean`); stats="mean, min, max, count" (count sum mean min max std median range majority), band=1, all_touched=False; reads each zone's window; nodata left out; a zone without valid pixels gets count 0; rows may run either way (y down or up) |
+| Raster › Convert | Rasterize | vector, reference: Raster, field: Text | raster: Raster | on the reference grid; field="" (burn 1) or a numeric column; all_touched=False, fill=0; where features overlap the last wins; 64-bit whole numbers burn as int32 when they fit, else float64 (an error beyond 2^53); lazy (one window at a time) |
+| Raster › Convert | Polygonize | raster | polygons: Vector | band=1, connectivity=4 (4 \| 8); one polygon per connected run of equal pixels, a `value` column; nodata skipped; other dtypes are cast (64-bit and uint32 to int32, an error when the values do not fit; float16/float64 to float32); reads the whole band (meant for class maps) |
 | Sampling › Draw | Random Sample | raster, aoi: Vector, n, seed | points: Vector | only valid (non-nodata) pixels of band 1; an `id` column |
 | Sampling › Draw | Stratified Sample | classes: Raster, value: Raster, aoi: Vector, n: Number, seed: Number | points: Vector | allocation="equal" (n per class; warn if a class has fewer pixels) \| "proportional" (n in all, shared by the classes' pixel counts, largest remainders); points at pixel centres; value_field="value", class_field="cls"; classes and value on one grid; reads band 1 of both inside the AOI's bounding box |
 | Sampling › Split | Split Points | data: Table \| Vector | train, test: `{like: data}` | test_fraction=0.3, seed=42, stratify_by=None; splits points (held out for validation) or table rows; the input's `attrs` (`feature_columns`, set by Extract Values) are copied to both outputs, so Random Forest `features="auto"` still works |

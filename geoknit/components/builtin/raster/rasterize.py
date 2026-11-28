@@ -51,7 +51,19 @@ if column:
     if out_dtype.itemsize > 4 and np.issubdtype(out_dtype, np.floating):
         out_dtype = np.dtype("float32")
     if out_dtype.itemsize > 4 and np.issubdtype(out_dtype, np.integer):
-        out_dtype = np.dtype("int32")
+        # rasterio burns at most 32-bit integers: int32 when the values fit,
+        # else float64 when they are exact in it, else refuse.
+        low = min(int(burned.min()) if len(burned) else 0, int(fill))
+        high = max(int(burned.max()) if len(burned) else 0, int(fill))
+        info = np.iinfo(np.int32)
+        if info.min <= low and high <= info.max:
+            out_dtype = np.dtype("int32")
+        elif max(abs(low), abs(high)) <= 2**53:
+            out_dtype = np.dtype("float64")
+        else:
+            raise ValueError(
+                f'field "{column}" has values ({low} to {high}) too large to burn exactly'
+            )
     label = column
 else:
     burned = np.ones(len(layer), dtype="uint8")
@@ -65,7 +77,7 @@ transform = reference.rio.transform()
 height, width = int(reference.sizes["y"]), int(reference.sizes["x"])
 
 
-def _block(block_info=None):
+def _block(block_info: dict | None = None) -> np.ndarray:
     loc = block_info[None]["array-location"]
     (r0, r1), (c0, c1) = loc[1], loc[2]
     window_transform = transform * transform.translation(c0, r0)

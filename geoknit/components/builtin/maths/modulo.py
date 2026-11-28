@@ -22,5 +22,9 @@ import math
 if b == 0:
     raise ValueError(f"cannot take the remainder of a division by zero: b is 0 (a = {a})")
 result = a % b
-if not math.isfinite(result):
+try:
+    finite = math.isfinite(result)
+except OverflowError:  # a whole number beyond the range of floats
+    raise ValueError(f"the result is too large (a = {a}, b = {b})") from None
+if not finite:
     raise ValueError(f"a % b is not a finite number (a = {a}, b = {b})")

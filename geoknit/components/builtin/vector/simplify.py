@@ -10,7 +10,7 @@
 # outputs:
 #   simplified: Vector
 # tags: [generalize, generalise, smooth, douglas-peucker, reduce vertices]
-# requires: [geopandas]
+# requires: [geopandas, shapely]
 
 # --- settings ---
 tolerance = 10
@@ -19,6 +19,8 @@ preserve_topology = True  # True keeps polygons valid (no self-crossings, holes 
 # --- code ---
 # Douglas-Peucker. The tolerance is in the units of the layer's CRS (metres
 # for UTM), so a geographic CRS (degrees) is refused.
+import shapely
+
 from geoknit.helpers import require_projected
 
 if not tolerance >= 0:
@@ -29,6 +31,6 @@ simplified = vector.copy()
 simplified[vector.geometry.name] = geometry
 simplified = simplified.reset_index(drop=True)
 simplified.attrs = dict(vector.attrs)
-before = int(vector.geometry.count_coordinates().sum())
-after = int(geometry.count_coordinates().sum())
+before = int(shapely.get_num_coordinates(vector.geometry.values).sum())
+after = int(shapely.get_num_coordinates(geometry.values).sum())
 print(f"{before} vertices simplified to {after}")

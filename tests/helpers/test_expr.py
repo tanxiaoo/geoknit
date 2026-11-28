@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 import dask.array as da
 import geopandas as gpd
@@ -12,7 +13,7 @@ import pytest
 import xarray as xr
 from shapely.geometry import Point
 
-from geoknit.helpers import safe_eval, table_eval
+from geoknit.helpers import safe_eval, table_columns, table_eval
 
 
 def test_numbers() -> None:
@@ -82,8 +83,43 @@ def test_syntax_and_empty() -> None:
         safe_eval("a +", {"a": 1})
     with pytest.raises(ValueError, match="empty"):
         safe_eval("  ", {})
-    with pytest.raises(ValueError, match="exponent"):
+    with pytest.raises(ValueError, match="too large"):
         safe_eval("9 ** 9 ** 9", {})
+
+
+@pytest.mark.parametrize(
+    ("expression", "part"),
+    [
+        ("(10**10000)**10000 > 1", "too large"),
+        ("9**9999 * 9**9999", "too large"),
+        ("a**a**a**a", "too large"),
+        ("1.5**100000", "too large"),
+        ("(10**400)**-2", "too large"),
+        ("exp(1000)", "too large"),
+        ('"a" * 10**9', '"*" with text'),
+        ('10**9 * "a"', '"*" with text'),
+        ('"%9999999d" % 1', '"%" with text'),
+        ('"a" ** 2', '"**" with text'),
+        ("1" + " + 1" * 1000, "too long"),
+        ("-" * 1990 + "1", "nested too deeply"),
+        ("+".join(["1"] * 900), "nested too deeply"),
+        ("(" * 300 + "1" + ")" * 300, "not valid"),
+        ('a["x"]', 'cannot take "a["x"]"'),
+    ],
+)
+def test_refuses_huge_or_deep_expressions_quickly(expression: str, part: str) -> None:
+    start = time.perf_counter()
+    with pytest.raises(ValueError) as info:
+        safe_eval(expression, {"a": 9})
+    assert part in str(info.value)
+    assert time.perf_counter() - start < 1
+
+
+def test_big_but_harmless_numbers() -> None:
+    assert safe_eval("2**-100000", {}) == 0.0
+    assert safe_eval("(-2)**11", {}) == -2048
+    assert safe_eval("10**4000 * 10 > 1", {}) is True
+    assert safe_eval('"a" + "b" == "ab"', {}) is True
 
 
 def _lazy_raster() -> xr.DataArray:
@@ -152,3 +188,11 @@ def test_table_geometry_is_not_a_name() -> None:
         table_eval("geometry", gdf)
     with pytest.raises(ValueError, match="geometry column"):
         table_eval("`geometry`", gdf)
+
+
+def test_table_columns_lists_the_columns_used() -> None:
+    frame = pd.DataFrame({"IMD": [1.0], "land cover": [2], "a": [3], 4: [5]})
+    used = table_columns("IMD > a and `land cover` == 2 or `4` > b", frame, {"b": 1})
+    assert sorted(map(str, used)) == ["4", "IMD", "a", "land cover"]
+    assert 4 in used  # the column's own label
+    assert table_columns("a > 1", frame, {"a": 0}) == []  # an input wins over the column

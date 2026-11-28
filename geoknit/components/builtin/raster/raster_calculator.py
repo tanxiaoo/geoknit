@@ -13,7 +13,7 @@
 # requires: [numpy, rioxarray, xarray]
 
 # --- settings ---
-expression = "a"  # a = band 1 of a 1-band raster; a[2] or a["B8"] picks a band
+expression = "a"  # a = band 1 of a 1-band raster; a[2], a[-1] (the last) or a["B8"] picks a band
 dtype = "float32"  # options: float32 | float64 | int16 | int32 | uint8 | uint16
 nodata = -9999  # given to pixels that are nodata in any band used (and to NaN results)
 
@@ -29,6 +29,7 @@ import numpy as np
 import xarray as xr
 
 from geoknit.helpers import (
+    EXPR_MAX_LENGTH,
     band_indices,
     check_same_grid,
     nodata_value,
@@ -75,8 +76,8 @@ names: dict[str, object] = {k: v for k, v in INPUTS.items() if k not in rasters}
 names.update(rasters)
 placeholders: dict[str, str] = {}
 try:
-    tree = ast.parse(source, mode="eval")
-except SyntaxError:
+    tree = ast.parse(source, mode="eval") if len(source) <= EXPR_MAX_LENGTH else None
+except (SyntaxError, RecursionError, MemoryError):
     tree = None  # safe_eval reports it
 if tree is not None:
     raw = source.encode("utf-8")
@@ -94,13 +95,31 @@ if tree is not None:
             continue
         name = node.value.id
         key = node.slice
+        negative = (
+            isinstance(key, ast.UnaryOp)
+            and isinstance(key.op, ast.USub)
+            and isinstance(key.operand, ast.Constant)
+        )
+        if negative:
+            key = key.operand
         if name not in rasters or not isinstance(key, ast.Constant):
             continue
         if isinstance(key.value, bool) or not isinstance(key.value, int | str):
             continue
+        if negative and not isinstance(key.value, int):
+            continue
         in_subscript.add(id(node.value))
+        count = len(raster_band_names(rasters[name]))
+        if negative and not 1 <= key.value <= count:
+            raise ValueError(
+                f'input "{name}": {name}[-{key.value}] needs at least {key.value} bands '
+                f"(it has {count})"
+            )
         try:
-            index = band_indices(rasters[name], [key.value])[0]
+            if negative:
+                index = count - key.value  # a[-1] is the last band
+            else:
+                index = band_indices(rasters[name], [key.value])[0]
         except ValueError as exc:
             raise ValueError(f'input "{name}": {exc}') from None
         start = offset(node.lineno, node.col_offset)

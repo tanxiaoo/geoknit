@@ -7,7 +7,10 @@ comparisons (also chained), ``and or not``, ``& | ~``, parentheses, subscripts
 with a constant key (``a[1]``, ``a["B8"]``) and the functions in
 ``EXPR_FUNCTIONS``. Operands can be Python numbers, numpy arrays, xarray
 DataArrays (dask-backed ones stay lazy) and pandas Series; ``and or not`` on
-arrays and Series act element-wise (as ``& | ~``).
+arrays and Series act element-wise (as ``& | ~``). Text can be compared and
+joined with ``+`` but not used with ``* % **``. The text is at most
+``EXPR_MAX_LENGTH`` characters, and a ``*`` or ``**`` of whole numbers whose
+result would have more than 4300 digits is refused (it could run for hours).
 """
 
 from __future__ import annotations
@@ -41,6 +44,38 @@ def _is_series(value: Any) -> bool:
 
 def _is_plain_number(value: Any) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _is_plain_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _digits(value: int) -> float:
+    """About how many decimal digits ``value`` has (without converting it to text)."""
+    return abs(value).bit_length() * math.log10(2)
+
+
+def _depth(tree: ast.AST) -> int:
+    """How deeply the nodes of ``tree`` nest (walked without recursion)."""
+    deepest = 0
+    stack: list[tuple[ast.AST, int]] = [(tree, 1)]
+    while stack:
+        node, depth = stack.pop()
+        deepest = max(deepest, depth)
+        stack.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
+    return deepest
+
+
+def _too_many_digits(op: ast.operator, left: Any, right: Any) -> bool:
+    """True when ``left op right`` on Python ints would have more than
+    ``_EXPR_MAX_DIGITS`` digits (so computing it could take very long)."""
+    if not (_is_plain_int(left) and _is_plain_int(right)):
+        return False
+    if isinstance(op, ast.Mult):
+        return _digits(left) + _digits(right) > _EXPR_MAX_DIGITS
+    if isinstance(op, ast.Pow):  # a negative exponent gives a float
+        return right > 0 and abs(left) > 1 and right * math.log10(abs(left)) > _EXPR_MAX_DIGITS
+    return False
 
 
 def _unary(scalar: Callable[[float], Any], array: Callable[[Any], Any]) -> Callable[[Any], Any]:
@@ -149,7 +184,16 @@ _EXPR_COMPARE: dict[type, Callable[[Any, Any], Any]] = {
     ast.GtE: operator.ge,
 }
 
-_EXPR_MAX_EXPONENT = 10_000
+_EXPR_MAX_DIGITS = 4300
+"""A whole-number result of ``*`` or ``**`` may have at most this many digits."""
+
+EXPR_MAX_LENGTH = 2000
+"""The longest expression text accepted, in characters."""
+
+EXPR_MAX_DEPTH = 200
+"""The deepest nesting of operations accepted (``1+1+…`` with 200 terms, ``-(-(…))``)."""
+
+_EXPR_SYMBOLS: dict[type, str] = {ast.Mult: "*", ast.Mod: "%", ast.Pow: "**"}
 
 _EXPR_KINDS: dict[type, str] = {
     ast.Attribute: "attribute access",
@@ -220,15 +264,18 @@ class _Evaluator:
         if op is None:
             raise self.refuse(node, "operator")
         left, right = self.eval(node.left), self.eval(node.right)
-        if (
-            isinstance(node.op, ast.Pow)
-            and _is_plain_number(right)
-            and _is_plain_number(left)
-            and abs(right) > _EXPR_MAX_EXPONENT
-            and abs(left) > 1
-        ):
-            raise ValueError(f'exponent too large in "{self.text(node)}"')
-        return op(left, right)
+        symbol = _EXPR_SYMBOLS.get(type(node.op))
+        if symbol and (isinstance(left, str) or isinstance(right, str)):
+            raise self.refuse(node, f'"{symbol}" with text')
+        if _too_many_digits(node.op, left, right):
+            raise ValueError(
+                f'the result of "{self.text(node)}" is too large '
+                f"(more than {_EXPR_MAX_DIGITS} digits)"
+            )
+        try:
+            return op(left, right)
+        except OverflowError:
+            raise ValueError(f'the result of "{self.text(node)}" is too large') from None
 
     def unary(self, node: ast.UnaryOp) -> Any:
         value = self.eval(node.operand)
@@ -282,7 +329,11 @@ class _Evaluator:
         key = self.eval(key_node)
         if not isinstance(key, int | str) or isinstance(key, bool):
             raise self.refuse(node, "subscript (the key must be a number or text)")
-        return self.eval(node.value)[key]
+        value = self.eval(node.value)
+        try:
+            return value[key]
+        except (TypeError, KeyError, IndexError) as exc:
+            raise ValueError(f'cannot take "{self.text(node)}": {exc}') from None
 
     def call(self, node: ast.Call) -> Any:
         if isinstance(node.func, ast.Name) and node.func.id not in EXPR_FUNCTIONS:
@@ -300,34 +351,50 @@ class _Evaluator:
             return EXPR_FUNCTIONS[node.func.id](*args)
         except TypeError as exc:
             raise ValueError(f'{node.func.id}(): {exc} in "{self.text(node)}"') from None
+        except OverflowError:
+            raise ValueError(f'the result of "{self.text(node)}" is too large') from None
 
 
 def safe_eval(expression: str, names: Mapping[str, Any]) -> Any:
     """Evaluate ``expression`` with ``names`` (see the module docstring).
 
-    Raises ``ValueError`` naming the part that is not allowed or unknown.
+    Raises ``ValueError`` naming the part that is not allowed or unknown, and
+    for an expression longer than ``EXPR_MAX_LENGTH`` characters, nested too
+    deeply, or whose whole-number result would be huge.
     """
     source = expression.strip()
     if not source:
         raise ValueError("the expression is empty")
+    if len(source) > EXPR_MAX_LENGTH:
+        raise ValueError(
+            f"the expression is too long ({len(source)} characters, at most {EXPR_MAX_LENGTH})"
+        )
     try:
         tree = ast.parse(source, mode="eval")
     except SyntaxError as exc:
         raise ValueError(f"the expression is not valid: {exc.msg}") from None
-    return _Evaluator(source, names).eval(tree.body)
+    except (RecursionError, MemoryError):
+        raise ValueError("the expression is nested too deeply") from None
+    if _depth(tree) > EXPR_MAX_DEPTH:
+        raise ValueError(f"the expression is nested too deeply (at most {EXPR_MAX_DEPTH} levels)")
+    try:
+        return _Evaluator(source, names).eval(tree.body)
+    except RecursionError:
+        raise ValueError("the expression is nested too deeply") from None
+    except MemoryError:
+        raise ValueError("the expression needs too much memory") from None
+    except OverflowError:
+        raise ValueError("the result is too large") from None
 
 
 _EXPR_BACKTICK = re.compile(r"`([^`]*)`")
 
 
-def table_eval(expression: str, frame: Any, extra_names: Mapping[str, Any] | None = None) -> Any:
-    """``safe_eval`` over the columns of a DataFrame or GeoDataFrame.
-
-    Columns whose names are valid identifiers can be used directly, any column
-    in backticks (`` `land cover` > 2 ``). The geometry column is not available.
-    ``extra_names`` (e.g. the component's inputs) win over columns of the same
-    name. Returns what the expression gives, usually a Series.
-    """
+def _table_source(
+    expression: str, frame: Any, extra_names: Mapping[str, Any] | None
+) -> tuple[str, dict[str, Any], dict[str, str]]:
+    """The expression with backticked columns swapped for placeholder names,
+    the names it can use, and placeholder → column."""
     geometry = getattr(frame, "_geometry_column_name", None) or "geometry"
     columns = {str(c): frame[c] for c in frame.columns if str(c) != geometry}
     names: dict[str, Any] = {c: v for c, v in columns.items() if c.isidentifier()}
@@ -350,6 +417,18 @@ def table_eval(expression: str, frame: Any, extra_names: Mapping[str, Any] | Non
     if "`" in source:
         raise ValueError("a backtick is not closed: write `column name`")
     names.update(extra_names or {})
+    return source, names, placeholders
+
+
+def table_eval(expression: str, frame: Any, extra_names: Mapping[str, Any] | None = None) -> Any:
+    """``safe_eval`` over the columns of a DataFrame or GeoDataFrame.
+
+    Columns whose names are valid identifiers can be used directly, any column
+    in backticks (`` `land cover` > 2 ``). The geometry column is not available.
+    ``extra_names`` (e.g. the component's inputs) win over columns of the same
+    name. Returns what the expression gives, usually a Series.
+    """
+    source, names, placeholders = _table_source(expression, frame, extra_names)
     try:
         return safe_eval(source, names)
     except ValueError as exc:
@@ -357,3 +436,24 @@ def table_eval(expression: str, frame: Any, extra_names: Mapping[str, Any] | Non
         for key, column in placeholders.items():
             message = message.replace(key, f"`{column}`")
         raise ValueError(message) from None
+
+
+def table_columns(
+    expression: str, frame: Any, extra_names: Mapping[str, Any] | None = None
+) -> list[Any]:
+    """The labels of the columns of ``frame`` that ``expression`` uses (as
+    ``table_eval`` reads it), each once. Call it after ``table_eval`` succeeded."""
+    source, _, placeholders = _table_source(expression, frame, extra_names)
+    extra = set(extra_names or {})
+    geometry = getattr(frame, "_geometry_column_name", None) or "geometry"
+    columns = {str(c): c for c in frame.columns if str(c) != geometry}
+    used: list[Any] = []
+    for node in ast.walk(ast.parse(source.strip(), mode="eval")):
+        if not isinstance(node, ast.Name):
+            continue
+        column = placeholders.get(node.id)
+        if column is None and node.id in columns and node.id not in extra:
+            column = node.id
+        if column is not None and columns[column] not in used:
+            used.append(columns[column])
+    return used

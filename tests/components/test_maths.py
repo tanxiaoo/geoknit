@@ -47,6 +47,28 @@ def test_overflow_and_nan_are_errors_not_values() -> None:
     assert not result.ok
 
 
+@pytest.mark.parametrize(
+    ("ref", "values"),
+    [
+        ("maths/power", {"a": 10, "b": 400}),
+        ("maths/power", {"a": 10, "b": 10**12}),  # refused before computing
+        ("maths/multiply", {"a": 10**200, "b": 10**200}),
+        ("maths/add", {"a": 10**400, "b": 1}),
+        ("maths/subtract", {"a": 10**400, "b": 1}),
+        ("maths/divide", {"a": 10**400, "b": 1}),
+        ("maths/modulo", {"a": -1, "b": 10**400}),
+        ("maths/expression", {"a": 1, "b": 2, "expression": "10**400"}),
+        ("maths/remap", {"x": 10**400}),
+        ("maths/round", {"x": 10**400}),
+    ],
+)
+def test_whole_numbers_beyond_floats_are_too_large(ref: str, values: dict[str, object]) -> None:
+    result = run_builtin(ref, **values)
+    assert not result.ok
+    assert "too large" in str(result.error)
+    assert "OverflowError" not in str(result.error)
+
+
 def test_a_boolean_is_not_a_number() -> None:
     result = run_builtin("maths/add", a=True, b=1)
     assert not result.ok and "expected Number, got Boolean" in str(result.error)

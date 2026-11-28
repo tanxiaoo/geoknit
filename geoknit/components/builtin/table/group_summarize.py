@@ -21,7 +21,7 @@ summary = "n=count"
 # summary items, separated by commas:
 #   IMD=mean          the mean of column IMD, in a column called IMD
 #   IMD_max=max(IMD)  the largest IMD, in a column called IMD_max
-#   n=count           the number of rows in each group
+#   n=count           the number of rows in each group (also n=count())
 #   n_ok=count(IMD)   the number of rows where IMD is not missing
 # Functions: count sum mean median min max std (std is the sample standard
 # deviation). Missing values are skipped; a missing group value is a group.
@@ -37,7 +37,7 @@ geom_name = getattr(data, "_geometry_column_name", None)
 available = ", ".join(str(c) for c in data.columns if c != geom_name) or "none"
 
 
-def column_of(name, item):
+def column_of(name: str, item: str) -> str:
     if name == geom_name:
         raise ValueError(f'"{item}": the geometry column cannot be summarized')
     if name not in data.columns:
@@ -62,7 +62,7 @@ for out, spec in parse_mapping(summary).items():
     func = match.group(1) if match else spec
     if func not in FUNCTIONS:
         raise ValueError(f'"{item}": "{func}" is not a summary (use {", ".join(FUNCTIONS)})')
-    column = match.group(2) if match.group(2) is not None else None
+    column = match.group(2) or None  # count() is count: the number of rows
     if column is None and func != "count":
         column = out  # IMD=mean: the column IMD
     if column is not None:

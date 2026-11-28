@@ -133,6 +133,8 @@ def test_series() -> None:
     for count in (-1, 2.5):
         result = run_builtin("sets/series", count=count)
         assert not result.ok and "count must be a whole number" in str(result.error)
+    result = run_builtin("sets/series", count=10**9)  # a wired count beyond the slider
+    assert not result.ok and "count can be at most 100000" in str(result.error)
 
 
 # ── Format ──
@@ -156,11 +158,26 @@ def test_format_names_a_missing_input() -> None:
         ("{a.upper}", "write only an input name"),
         ("{a", "the template is not valid"),
         ("{a:d}", "cannot fill the template"),
+        ("{a:{a.__class__}}", "write only an input name"),
+        ("{a:>{a.__len__}}", "write only an input name"),
+        ("{a:>{b}}", 'no input "b"'),
+        ("{a:{}}", "write the input name in the braces"),
+        ("{a:>99999999}", "widths and precisions are at most 1000"),
+        ("{a:.5000}", "widths and precisions are at most 1000"),
     ],
 )
 def test_format_errors(template: str, message: str) -> None:
     result = run_builtin("sets/format", a="x", template=template)
     assert not result.ok and message in str(result.error)
+
+
+def test_format_caps_a_width_given_by_an_input() -> None:
+    ports = [{"name": "a", "type": "Text"}, {"name": "w", "type": "Number"}]
+    spec = parse_component(_with_inputs("sets/format", ports, template="{a:>{w}}"))
+    run = run_component(spec, {"a": "x", "w": 3}, filename="<f>", print_port=PRINT_PORT)
+    assert run.ok and run.outputs["text"] == "  x"
+    run = run_component(spec, {"a": "x", "w": 10**8}, filename="<f>", print_port=PRINT_PORT)
+    assert not run.ok and "at most 1000" in str(run.error)
 
 
 def test_format_sees_inputs_the_user_added() -> None:

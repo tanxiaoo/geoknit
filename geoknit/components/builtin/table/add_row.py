@@ -36,7 +36,7 @@ for name in given:
         raise ValueError(f'no column "{name}" (columns: {columns or "none"})')
 
 
-def convert(column, text):
+def convert(column: str, text: str) -> object:
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
         text = text[1:-1]
     elif text == "":

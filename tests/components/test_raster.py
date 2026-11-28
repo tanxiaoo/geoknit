@@ -436,3 +436,80 @@ def test_polygonize(synthetic_data: dict[str, Path]) -> None:
     for v in (1, 2):
         area = polygons.loc[polygons["value"] == v].area.sum()
         assert area == pytest.approx(int((values == v).sum()) * 100.0)
+
+
+# ── Review fixes ──
+
+
+def _small(values: np.ndarray, y: list[float]) -> xr.DataArray:
+    """A 1-band raster with 10 m pixels, rows at the given y centres."""
+    rows, cols = values.shape
+    da = xr.DataArray(
+        values.reshape(1, rows, cols),
+        dims=("band", "y", "x"),
+        coords={"band": [1], "y": y, "x": [5.0 + 10 * i for i in range(cols)]},
+    )
+    return da.rio.write_crs("EPSG:32632")
+
+
+def test_zonal_statistics_on_a_raster_whose_rows_run_upwards() -> None:
+    values = np.arange(16, dtype="float32").reshape(4, 4)
+    up = _small(values, [5.0, 15.0, 25.0, 35.0])  # y grows with the row
+    down = up.isel(y=slice(None, None, -1))
+    zones = gpd.GeoDataFrame({"id": [1]}, geometry=[box(0, 0, 20, 20)], crs=32632)
+    expected = float(values[:2, :2].mean())  # the pixels with y 5 and 15, x 5 and 15
+    for raster in (up, down):
+        stats = ok("raster/zonal_statistics", raster=raster, zones=zones, stats="mean, count")
+        row = stats["stats"].iloc[0]
+        assert row.filter(like="_count").iloc[0] == 4
+        assert row.filter(like="_mean").iloc[0] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("dtype", ["uint32", "uint64", "int64", "float16", "float64"])
+def test_polygonize_casts_other_dtypes(dtype: str) -> None:
+    values = np.array([[1, 1, 2], [1, 2, 2]], dtype=dtype)
+    raster = _small(values, [15.0, 5.0])
+    polygons = ok("raster/polygonize", raster=raster)["polygons"]
+    assert sorted(polygons["value"].tolist()) == [1, 2]
+    assert polygons.area.sum() == pytest.approx(600.0)
+
+
+def test_polygonize_refuses_values_beyond_int32() -> None:
+    raster = _small(np.array([[1, 2**40]], dtype="int64"), [5.0])
+    result = run_builtin("raster/polygonize", raster=raster)
+    assert not result.ok and "do not fit int32" in str(result.error)
+
+
+def test_rasterize_keeps_large_whole_numbers() -> None:
+    reference = _small(np.zeros((2, 2), dtype="float32"), [15.0, 5.0])
+    small = gpd.GeoDataFrame({"v": np.array([7], dtype="int64")}, geometry=[box(0, 0, 20, 20)])
+    out = ok("raster/rasterize", vector=small.set_crs(32632), reference=reference, field="v")
+    assert out["raster"].dtype == np.int32 and (out["raster"].values == 7).all()
+    big = small.assign(v=np.array([2**40 + 1], dtype="int64")).set_crs(32632)
+    out = ok("raster/rasterize", vector=big, reference=reference, field="v")["raster"]
+    assert out.dtype == np.float64 and (out.values == 2**40 + 1).all()
+    huge = small.assign(v=np.array([2**62], dtype="int64")).set_crs(32632)
+    result = run_builtin("raster/rasterize", vector=huge, reference=reference, field="v")
+    assert not result.ok and "too large to burn exactly" in str(result.error)
+
+
+def test_raster_calculator_negative_band_index(synthetic_data: dict[str, Path]) -> None:
+    predictors = _read(synthetic_data["predictors"])
+    last = ok("raster/raster_calculator", a=predictors, expression="a[-1] - a[8]")["result"]
+    values = last.values[0]
+    assert (values != -9999).any() and (values[values != -9999] == 0).all()
+    result = run_builtin("raster/raster_calculator", a=predictors, expression="a[-9]")
+    assert not result.ok and "a[-9] needs at least 9 bands (it has 8)" in str(result.error)
+    result = run_builtin(
+        "raster/raster_calculator", a=predictors, expression="a[1]" + " + 1" * 1000
+    )
+    assert not result.ok and "too long" in str(result.error)
+
+
+def test_reproject_raster_unknown_resampling(synthetic_data: dict[str, Path]) -> None:
+    raster = _read(synthetic_data["imd"])
+    result = run_builtin(
+        "raster/reproject_raster", raster=raster, crs="EPSG:3035", resampling="fast"
+    )
+    assert not result.ok
+    assert 'unknown resampling "fast"; use one of nearest, bilinear' in str(result.error)

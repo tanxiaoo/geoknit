@@ -20,9 +20,13 @@ digits = 0  # decimals to keep; negative rounds to tens (-1), hundreds (-2), ...
 # 2.5 → 2, 3.5 → 4.
 import math
 
-if not math.isfinite(x):
+try:
+    x_finite, digits_finite = math.isfinite(x), math.isfinite(digits)
+except OverflowError:  # a whole number beyond the range of floats
+    raise ValueError(f"x or digits is too large (x = {x}, digits = {digits})") from None
+if not x_finite:
     raise ValueError(f"x must be a finite number, not {x}")
-if not math.isfinite(digits) or digits != int(digits):
+if not digits_finite or digits != int(digits):
     raise ValueError(f"digits must be a whole number, not {digits}")
 result = round(float(x), int(digits))
 if int(digits) <= 0:

@@ -47,5 +47,9 @@ if isinstance(result, bool) or type(result).__name__ in ("bool_", "bool"):
     )
 if not isinstance(result, numbers.Real):
     raise ValueError(f'"{expression}" gives {type(result).__name__}, not a number')
-if not math.isfinite(result):
+try:
+    finite = math.isfinite(result)
+except OverflowError:  # a whole number beyond the range of floats
+    raise ValueError(f'the result is too large: "{expression}" ({shown})') from None
+if not finite:
     raise ValueError(f'"{expression}" is not a finite number ({shown})')

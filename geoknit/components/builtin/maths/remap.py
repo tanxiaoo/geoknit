@@ -29,7 +29,11 @@ import math
 
 shown = f"x = {x}, from {from_min}..{from_max} to {to_min}..{to_max}"
 for value in (x, from_min, from_max, to_min, to_max):
-    if not math.isfinite(value):
+    try:
+        finite = math.isfinite(value)
+    except OverflowError:  # a whole number beyond the range of floats
+        raise ValueError(f"an input is too large ({shown})") from None
+    if not finite:
         raise ValueError(f"all inputs must be finite numbers ({shown})")
 if from_min == from_max:
     raise ValueError(f"from_min and from_max are both {from_min}: the range has no width")

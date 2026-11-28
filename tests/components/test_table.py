@@ -216,6 +216,23 @@ def test_select_rows_invert_and_errors(sample_points: gpd.GeoDataFrame) -> None:
     assert 'unknown name "nope"' in error_of("table/select_rows", data=sample_points, where="nope")
 
 
+@pytest.mark.parametrize(
+    ("where", "invert", "kept"),
+    [
+        ("IMD > 50", False, [3]),
+        ("not IMD > 50", False, [1]),
+        ("IMD > 50", True, [1]),
+        ("not `IMD` > 50 or id == 2", False, [1]),  # row 2 has no IMD
+        ("id >= 1", False, [1, 2, 3]),
+        ("isnan(IMD)", False, [2]),
+    ],
+)
+def test_select_rows_missing_values_never_match(where: str, invert: bool, kept: list[int]) -> None:
+    data = pd.DataFrame({"id": [1, 2, 3], "IMD": [10.0, np.nan, 80.0]})
+    selected = ok("table/select_rows", data=data, where=where, invert=invert)["selected"]
+    assert selected["id"].tolist() == kept
+
+
 def test_sort_rows() -> None:
     table = pd.DataFrame(
         {"g": [1, 2, 1, 2], "v": [3.0, 1.0, 2.0, np.nan], "land cover": list("abcd")}
@@ -380,6 +397,8 @@ def test_group_summarize_whole_table_and_errors() -> None:
     assert one["table"].to_dict("records") == [{"n": 3, "ok": 2, "v": 3.0}]
     first = ok("table/group_summarize", data=data, by="g", summary="s=min")["table"]
     assert first["s"].tolist() == ["x", "z"]
+    counted = ok("table/group_summarize", data=data, by="g", summary="n=count()")["table"]
+    assert counted["n"].tolist() == [2, 1]
 
     def error(**values: Any) -> str:
         return error_of("table/group_summarize", data=data, **values)

@@ -32,7 +32,11 @@ if resolution:
     if float(resolution) <= 0:
         raise ValueError("resolution must be greater than 0")
     options["resolution"] = float(resolution)
-reprojected = raster.rio.reproject(target, resampling=Resampling[resampling], **options)
+METHODS = ("nearest", "bilinear", "cubic", "average", "mode")
+method = str(resampling).strip().lower()
+if method not in METHODS:
+    raise ValueError(f'unknown resampling "{resampling}"; use one of {", ".join(METHODS)}')
+reprojected = raster.rio.reproject(target, resampling=Resampling[method], **options)
 reprojected.attrs["long_name"] = tuple(raster_band_names(raster))
 res_x, res_y = reprojected.rio.resolution()
 print(

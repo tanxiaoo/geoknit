@@ -19,7 +19,7 @@ import math
 import numbers
 
 
-def kind(value):
+def kind(value: object) -> str:
     if isinstance(value, bool) or type(value).__name__ in ("bool_", "bool"):
         return "Boolean"
     if isinstance(value, numbers.Real):

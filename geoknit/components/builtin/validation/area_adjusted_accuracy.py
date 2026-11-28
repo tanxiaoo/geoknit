@@ -29,12 +29,14 @@ aoi = None  # the area the map classes cover; None = the bounding box of the ref
 # half-width of the 95 % confidence interval (estimate ± ci95).
 import numpy as np
 import pandas as pd
+import shapely
 from rasterio.features import geometry_mask
 from shapely.geometry import box
 
 from geoknit.helpers import (
     Z_95,
     area_accuracy,
+    bounds_window,
     invalid_mask,
     match_crs,
     nodata_value,
@@ -50,7 +52,7 @@ if aoi is not None:
     region = match_crs(map, aoi, "the aoi")
     shapes = list(region.geometry)
     bounds = region.total_bounds
-    outside = ~points.geometry.within(region.union_all())
+    outside = ~points.geometry.within(shapely.union_all(region.geometry.values))
     if outside.any():
         print(f"dropped {int(outside.sum())} reference points outside the aoi")
         points = points[~outside].reset_index(drop=True)
@@ -75,7 +77,7 @@ if len(mapped) == 0:
 whole = np.all(mapped == np.round(mapped))
 
 
-def label(value):
+def label(value: object) -> str:
     return str(int(value)) if whole else f"{value:g}"
 
 
@@ -89,12 +91,7 @@ map_labels = [label(v) for v in mapped]
 layer = band.isel(band=0)
 transform = layer.rio.transform()
 height, width = int(layer.sizes["y"]), int(layer.sizes["x"])
-inv = ~transform
-corners = [inv * (x, y) for x in (bounds[0], bounds[2]) for y in (bounds[1], bounds[3])]
-c0 = max(int(np.floor(min(c for c, _ in corners))), 0)
-c1 = min(int(np.ceil(max(c for c, _ in corners))), width)
-r0 = max(int(np.floor(min(r for _, r in corners))), 0)
-r1 = min(int(np.ceil(max(r for _, r in corners))), height)
+r0, r1, c0, c1 = bounds_window(bounds, transform, height, width)
 if shapes is None:
     shapes = [box(*bounds)]
 nodata = nodata_value(map)
@@ -114,7 +111,7 @@ if not pixel_counts:
     raise ValueError("the map has no valid pixels inside the area of interest")
 
 
-def sort_key(text):
+def sort_key(text: str) -> tuple[int, float, str]:
     try:
         return (0, float(text), text)
     except ValueError:

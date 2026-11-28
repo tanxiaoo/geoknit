@@ -28,4 +28,7 @@ clashes = {c: f"{c}_other" for c in right.columns if c != "geometry" and c in le
 right = right.rename(columns=clashes)
 intersection = gpd.overlay(left, right, how="intersection", keep_geom_type=True)
 intersection = intersection.reset_index(drop=True)
+if vector.geometry.name != "geometry":
+    intersection = intersection.rename_geometry(vector.geometry.name)
+intersection.attrs = dict(vector.attrs)
 print(f"{len(intersection)} overlapping pieces")

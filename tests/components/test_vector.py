@@ -188,6 +188,24 @@ def test_clip_reprojects_mask(strips: gpd.GeoDataFrame) -> None:
     clipped = result.outputs["clipped"]
     assert clipped.crs == strips.crs
     assert clipped.area.sum() == pytest.approx(strips.area.iloc[1], rel=1e-4)
+    # The neighbouring strips touch the mask: no lines along the shared edges,
+    # at most a sliver polygon from the reprojection round trip.
+    assert 1 <= len(clipped) <= 3
+    assert set(clipped.geom_type) <= {"Polygon", "MultiPolygon"}
+    assert 20 in clipped["id"].tolist()
+    assert (clipped.loc[clipped["id"] != 20].area < 1).all()
+
+
+def test_clip_keeps_the_kind_of_each_feature() -> None:
+    vector = gpd.GeoDataFrame(
+        {"k": [1, 2, 3]},
+        geometry=[box(0, 0, 1, 1), box(1, 0, 2, 1), box(0.5, 0, 1.5, 1)],
+        crs=32632,
+    )
+    mask = gpd.GeoDataFrame(geometry=[box(-1, -1, 1, 2)], crs=32632)
+    clipped = ok("vector/clip", vector=vector, mask=mask)["clipped"]
+    assert clipped["k"].tolist() == [1, 3]
+    assert clipped.geom_type.tolist() == ["Polygon", "Polygon"]
 
 
 def test_difference(strips: gpd.GeoDataFrame, synthetic_data: dict[str, Path]) -> None:
@@ -322,6 +340,17 @@ def test_union() -> None:
     both = out[out["a"].notna() & out["b"].notna()]
     assert both.area.sum() == pytest.approx(2, rel=1e-4)
     assert out.area.sum() == pytest.approx(6, rel=1e-4)
+
+
+@pytest.mark.parametrize("ref", ["vector/union", "vector/intersection"])
+def test_overlay_keeps_geometry_name_and_attrs(ref: str) -> None:
+    left = gpd.GeoDataFrame({"a": [1]}, geometry=[box(0, 0, 2, 2)], crs="EPSG:32632")
+    left = left.rename_geometry("geom")
+    left.attrs["source"] = "left.gpkg"
+    right = gpd.GeoDataFrame({"b": [2]}, geometry=[box(1, 0, 3, 2)], crs="EPSG:32632")
+    out = ok(ref, vector=left, other=right)[ref.split("/")[1]]
+    assert out.geometry.name == "geom" and "geometry" not in out.columns
+    assert out.attrs.get("source") == "left.gpkg"
 
 
 def test_spatial_join(strips: gpd.GeoDataFrame) -> None:

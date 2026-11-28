@@ -31,10 +31,23 @@ if len(index) != 1:
     raise ValueError("choose one band, e.g. 1 or a band name")
 values = np.asarray(raster.isel(band=index[0]).values)
 valid = ~invalid_mask(values, nodata_value(raster))
-if values.dtype == np.float64 or values.dtype == np.int64:
-    values = values.astype("float32" if values.dtype == np.float64 else "int32")
-elif values.dtype == np.bool_ or values.dtype == np.int8:
+# rasterio traces uint8, uint16, int16, int32 and float32 only.
+if values.dtype == np.bool_ or values.dtype == np.int8:
     values = values.astype("int16")
+elif np.issubdtype(values.dtype, np.integer) and values.dtype.itemsize >= 4:
+    if values.dtype != np.int32:  # int64, uint32, uint64
+        info = np.iinfo(np.int32)
+        used = values[valid]
+        if used.size and (used.min() < info.min or used.max() > info.max):
+            raise ValueError(
+                f"the band's values ({used.min()} to {used.max()}) do not fit int32, which "
+                "Polygonize needs: reclassify them to smaller numbers first"
+            )
+        values = values.astype("int32")
+elif np.issubdtype(values.dtype, np.floating) and values.dtype != np.float32:
+    values = values.astype("float32")  # float16 and float64
+elif values.dtype not in (np.uint8, np.uint16, np.int16):
+    raise ValueError(f"cannot polygonize a band of type {values.dtype}")
 pieces = list(
     shapes(values, mask=valid, connectivity=int(connectivity), transform=raster.rio.transform())
 )

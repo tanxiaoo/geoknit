@@ -24,9 +24,15 @@ all_touched = False  # options: True | False
 # empty values. The new columns are named <band>_<stat>, e.g. IMD_mean.
 import numpy as np
 from rasterio.features import geometry_mask
-from rasterio.windows import from_bounds
 
-from geoknit.helpers import band_indices, invalid_mask, match_crs, nodata_value, raster_band_names
+from geoknit.helpers import (
+    band_indices,
+    bounds_window,
+    invalid_mask,
+    match_crs,
+    nodata_value,
+    raster_band_names,
+)
 
 KNOWN = ["count", "sum", "mean", "min", "max", "std", "median", "range", "majority"]
 wanted = [s.strip().lower() for s in str(stats).split(",") if s.strip()]
@@ -44,7 +50,7 @@ height, width = int(layer.sizes["y"]), int(layer.sizes["x"])
 shapes = match_crs(raster, zones, "the zones").geometry
 
 
-def summarise(values):
+def summarise(values: np.ndarray) -> dict[str, float]:
     if values.size == 0:
         return {s: (0 if s == "count" else np.nan) for s in wanted}
     out = {
@@ -67,11 +73,7 @@ rows, n_empty = [], 0
 for geom in shapes:
     values = np.array([], dtype="float64")
     if geom is not None and not geom.is_empty:
-        window = from_bounds(*geom.bounds, transform=transform)
-        r0 = max(int(np.floor(window.row_off)), 0)
-        c0 = max(int(np.floor(window.col_off)), 0)
-        r1 = min(int(np.ceil(window.row_off + window.height)), height)
-        c1 = min(int(np.ceil(window.col_off + window.width)), width)
+        r0, r1, c0, c1 = bounds_window(geom.bounds, transform, height, width)
         if r1 > r0 and c1 > c0:
             block = np.asarray(layer.isel(y=slice(r0, r1), x=slice(c0, c1)).values)
             inside = ~geometry_mask(

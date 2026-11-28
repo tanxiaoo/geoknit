@@ -15,11 +15,13 @@
 # A column vertex numbers the points of each feature from 0. The repeated
 # closing point of a polygon ring is left out; holes give their vertices
 # too. Empty geometries give no points.
+from typing import Any
+
 import geopandas as gpd
 from shapely.geometry import Point
 
 
-def coords_of(geom):
+def coords_of(geom: Any) -> list[tuple[float, ...]]:
     if geom is None or geom.is_empty:
         return []
     kind = geom.geom_type

@@ -29,4 +29,7 @@ clashes = {c: f"{c}_other" for c in right.columns if c != "geometry" and c in le
 right = right.rename(columns=clashes)
 union = gpd.overlay(left, right, how="union", keep_geom_type=True)
 union = union.reset_index(drop=True)
+if vector.geometry.name != "geometry":
+    union = union.rename_geometry(vector.geometry.name)
+union.attrs = dict(vector.attrs)
 print(f"{len(union)} pieces")

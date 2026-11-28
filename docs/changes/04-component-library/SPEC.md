@@ -1,6 +1,6 @@
 # Change 04: Component library
 
-Status: agreed (checked against the code, 26 Nov 2026) · Needs 01 (types,
+Status: done (merged into `docs/SPEC.md`, 28 Nov 2026; checked against the code, 26 Nov 2026) · Needs 01 (types,
 `[A, B]`, `like:`, list values, editable ports and `INPUTS`, groups, icons);
 the Display rows need 03 · Touches `docs/SPEC.md` sections 4 (`tags:`), 7
 
@@ -234,6 +234,12 @@ and the Map Viewer treat it as nodata.
 | Validation | Classification | Area-adjusted Accuracy ✓ | map: Raster, reference: Vector, field: Text | metrics: Table, areas: Table | Olofsson et al. (2014): stratified estimators of overall, user's and producer's accuracy and class areas with 95 % confidence intervals; class areas from map pixel counts inside the reference points' AOI (optional `aoi: Vector`) | `gis:statistic-map` | 0.1.x |
 | Validation | Regression | Regression Accuracy ✓ (renamed, change 01) | map, reference, field | metrics | | `lucide:target` | 0.1.0 |
 
+Area-adjusted Accuracy is tested against the worked example of Olofsson et
+al. (2014), Tables 8–10, and reproduces it except two producer's accuracy
+95 % CI half-widths: the paper prints ±0.23 (forest gain) and ±0.01 (stable
+non-forest), while its eq. 7 with the Table 8 counts gives ±0.25 and ±0.02.
+The test (`tests/components/test_validation.py`) checks the eq. 7 values.
+
 ## 9. Display and Script
 
 | Tab | Group | Component | Notes | Icon | Release |
@@ -260,6 +266,13 @@ band math, ndvi, map algebra; Centroid: center, point on surface).
 | New components (including Map Layer) | 39 | 32 |
 | New Params nodes (change 01) | 5 | – |
 | Existing, regrouped, re-iconed or renamed | 23 | – |
+
+Checked against the files when the change was done (28 Nov 2026): 89
+component files in `builtin/`, 19 of them from before this change; 38 new
+files plus Map Layer (change 03) make the 39 of 0.1.0, and 32 new files are
+0.1.x (Stratified Sample's `allocation` is a setting, not a component). The
+23 existing ones are those 19 files plus Text, Number Slider, Panel and Map
+Viewer.
 
 ---
 

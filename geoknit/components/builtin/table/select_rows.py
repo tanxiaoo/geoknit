@@ -41,7 +41,7 @@ if invert:
     mask = ~mask
 if not re.search(r"\bisnan\s*\(", where):
     for column in table_columns(where, data):
-        mask &= ~data[column].isna().to_numpy()
+        mask = mask & ~data[column].isna().to_numpy()
 selected = data[mask].reset_index(drop=True)
 selected.attrs = dict(data.attrs)
 print(f"kept {len(selected)} of {len(data)} rows")

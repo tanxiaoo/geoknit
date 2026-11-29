@@ -10,42 +10,113 @@
 
 import { useEffect, useState, type ComponentType } from "react";
 import {
+  ArrowDownUp,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  BetweenHorizontalEnd,
   Calculator,
+  ChartColumn,
+  ChartNoAxesColumn,
+  ClipboardList,
   Code,
-  Grid2x2Check,
+  Columns3,
+  Combine,
+  Dice5,
+  Dices,
+  Divide,
+  Equal,
+  Group,
   Hash,
   List,
-  Rainbow,
+  ListOrdered,
+  ListPlus,
+  LocateFixed,
+  Merge,
+  Minus,
+  Percent,
+  Plus,
+  Replace,
+  Scaling,
+  Scissors,
   Sigma,
   SlidersHorizontal,
-  StickyNote,
+  Split,
+  SquareSplitHorizontal,
   SunMoon,
+  Superscript,
   Table,
+  Table2,
+  TableProperties,
+  Tally5,
   Target,
-  ToggleRight,
+  TextCursorInput,
+  ToggleLeft,
+  TreePine,
   Trees,
   Type,
+  Variable,
   WandSparkles,
+  WholeWord,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { componentIconUrl } from "../api";
 import { strings } from "../strings";
 
+import gisBbox from "./vendor/gis/bbox.svg?raw";
+import gisBuffer from "./vendor/gis/buffer.svg?raw";
 import gisColor from "./vendor/gis/color.svg?raw";
+import gisConvexHull from "./vendor/gis/convex-hull.svg?raw";
+import gisCoordSystem from "./vendor/gis/coord-system.svg?raw";
+import gisDifference from "./vendor/gis/difference.svg?raw";
+import gisGrid from "./vendor/gis/grid.svg?raw";
+import gisHexMap from "./vendor/gis/hex-map.svg?raw";
+import gisIntersection from "./vendor/gis/intersection.svg?raw";
+import gisLayerAlt from "./vendor/gis/layer-alt.svg?raw";
 import gisLayerDownload from "./vendor/gis/layer-download.svg?raw";
+import gisLayerEdit from "./vendor/gis/layer-edit.svg?raw";
+import gisLayerLandcover from "./vendor/gis/layer-landcover.svg?raw";
+import gisLayerStack from "./vendor/gis/layer-stack.svg?raw";
+import gisLayerStat from "./vendor/gis/layer-stat.svg?raw";
+import gisLayerUpload from "./vendor/gis/layer-upload.svg?raw";
 import gisLayers from "./vendor/gis/layers.svg?raw";
 import gisLayersPoi from "./vendor/gis/layers-poi.svg?raw";
 import gisMap from "./vendor/gis/map.svg?raw";
 import gisMapLegend from "./vendor/gis/map-legend.svg?raw";
+import gisMeasureArea from "./vendor/gis/measure-area.svg?raw";
 import gisMosaic from "./vendor/gis/mosaic.svg?raw";
 import gisMultipoint from "./vendor/gis/multipoint.svg?raw";
-import gisPoiInfo from "./vendor/gis/poi-info.svg?raw";
+import gisPoint from "./vendor/gis/point.svg?raw";
+import gisPois from "./vendor/gis/pois.svg?raw";
+import gisPolygon from "./vendor/gis/polygon.svg?raw";
 import gisPolygonPt from "./vendor/gis/polygon-pt.svg?raw";
+import gisPolyline from "./vendor/gis/polyline.svg?raw";
 import gisProjGeo from "./vendor/gis/proj-geo.svg?raw";
+import gisSearchAttribtues from "./vendor/gis/search-attribtues.svg?raw";
+import gisSearchCoord from "./vendor/gis/search-coord.svg?raw";
+import gisSearchFeature from "./vendor/gis/search-feature.svg?raw";
 import gisSelectExtent from "./vendor/gis/select-extent.svg?raw";
+import gisShapeFile from "./vendor/gis/shape-file.svg?raw";
+import gisSimplify from "./vendor/gis/simplify.svg?raw";
 import gisSnap from "./vendor/gis/snap.svg?raw";
-import gisSplit from "./vendor/gis/split.svg?raw";
-import tablerBrandPython from "./vendor/tabler/brand-python.svg?raw";
+import gisStatisticMap from "./vendor/gis/statistic-map.svg?raw";
+import gisTags from "./vendor/gis/tags.svg?raw";
+import gisUnion from "./vendor/gis/union.svg?raw";
+import tablerChartDots from "./vendor/tabler/chart-dots.svg?raw";
+import tablerColumnInsertRight from "./vendor/tabler/column-insert-right.svg?raw";
+import tablerColumnRemove from "./vendor/tabler/column-remove.svg?raw";
+import tablerListSearch from "./vendor/tabler/list-search.svg?raw";
+import tablerLogicAnd from "./vendor/tabler/logic-and.svg?raw";
+import tablerLogicNot from "./vendor/tabler/logic-not.svg?raw";
+import tablerLogicOr from "./vendor/tabler/logic-or.svg?raw";
+import tablerMathGreater from "./vendor/tabler/math-greater.svg?raw";
+import tablerMathLower from "./vendor/tabler/math-lower.svg?raw";
+import tablerMathMaxMin from "./vendor/tabler/math-max-min.svg?raw";
+import tablerNumber123 from "./vendor/tabler/number-123.svg?raw";
+import tablerRowInsertBottom from "./vendor/tabler/row-insert-bottom.svg?raw";
+import tablerRowRemove from "./vendor/tabler/row-remove.svg?raw";
+import tablerTableExport from "./vendor/tabler/table-export.svg?raw";
+import tablerTableImport from "./vendor/tabler/table-import.svg?raw";
 
 export interface IconProps {
   size?: number;
@@ -102,37 +173,108 @@ function lucide(name: string, Lucide: LucideIcon): [string, IconEntry] {
 /** Every available icon name, sorted. */
 export const ICONS: Record<string, IconEntry> = Object.fromEntries(
   [
+    gis("bbox", gisBbox),
+    gis("buffer", gisBuffer),
     gis("color", gisColor),
+    gis("convex-hull", gisConvexHull),
+    gis("coord-system", gisCoordSystem),
+    gis("difference", gisDifference),
+    gis("grid", gisGrid),
+    gis("hex-map", gisHexMap),
+    gis("intersection", gisIntersection),
+    gis("layer-alt", gisLayerAlt),
     gis("layer-download", gisLayerDownload),
+    gis("layer-edit", gisLayerEdit),
+    gis("layer-landcover", gisLayerLandcover),
+    gis("layer-stack", gisLayerStack),
+    gis("layer-stat", gisLayerStat),
+    gis("layer-upload", gisLayerUpload),
     gis("layers", gisLayers),
     gis("layers-poi", gisLayersPoi),
     gis("map", gisMap),
     gis("map-legend", gisMapLegend),
+    gis("measure-area", gisMeasureArea),
     gis("mosaic", gisMosaic),
     gis("multipoint", gisMultipoint),
-    gis("poi-info", gisPoiInfo),
+    gis("point", gisPoint),
+    gis("pois", gisPois),
+    gis("polygon", gisPolygon),
     gis("polygon-pt", gisPolygonPt),
+    gis("polyline", gisPolyline),
     gis("proj-geo", gisProjGeo),
+    gis("search-attribtues", gisSearchAttribtues),
+    gis("search-coord", gisSearchCoord),
+    gis("search-feature", gisSearchFeature),
     gis("select-extent", gisSelectExtent),
+    gis("shape-file", gisShapeFile),
+    gis("simplify", gisSimplify),
     gis("snap", gisSnap),
-    gis("split", gisSplit),
+    gis("statistic-map", gisStatisticMap),
+    gis("tags", gisTags),
+    gis("union", gisUnion),
+    lucide("arrow-down-up", ArrowDownUp),
+    lucide("arrow-down-wide-narrow", ArrowDownWideNarrow),
+    lucide("arrow-up-narrow-wide", ArrowUpNarrowWide),
+    lucide("between-horizontal-end", BetweenHorizontalEnd),
     lucide("calculator", Calculator),
+    lucide("chart-column", ChartColumn),
+    lucide("chart-no-axes-column", ChartNoAxesColumn),
+    lucide("clipboard-list", ClipboardList),
     lucide("code", Code),
-    lucide("grid-2x2-check", Grid2x2Check),
+    lucide("columns-3", Columns3),
+    lucide("combine", Combine),
+    lucide("dice-5", Dice5),
+    lucide("dices", Dices),
+    lucide("divide", Divide),
+    lucide("equal", Equal),
+    lucide("group", Group),
     lucide("hash", Hash),
     lucide("list", List),
-    lucide("rainbow", Rainbow),
+    lucide("list-ordered", ListOrdered),
+    lucide("list-plus", ListPlus),
+    lucide("locate-fixed", LocateFixed),
+    lucide("merge", Merge),
+    lucide("minus", Minus),
+    lucide("percent", Percent),
+    lucide("plus", Plus),
+    lucide("replace", Replace),
+    lucide("scaling", Scaling),
+    lucide("scissors", Scissors),
     lucide("sigma", Sigma),
     lucide("sliders-horizontal", SlidersHorizontal),
-    lucide("sticky-note", StickyNote),
+    lucide("split", Split),
+    lucide("square-split-horizontal", SquareSplitHorizontal),
     lucide("sun-moon", SunMoon),
+    lucide("superscript", Superscript),
     lucide("table", Table),
+    lucide("table-2", Table2),
+    lucide("table-properties", TableProperties),
+    lucide("tally-5", Tally5),
     lucide("target", Target),
-    lucide("toggle-right", ToggleRight),
+    lucide("text-cursor-input", TextCursorInput),
+    lucide("toggle-left", ToggleLeft),
+    lucide("tree-pine", TreePine),
     lucide("trees", Trees),
     lucide("type", Type),
+    lucide("variable", Variable),
     lucide("wand-sparkles", WandSparkles),
-    tabler("brand-python", tablerBrandPython),
+    lucide("whole-word", WholeWord),
+    lucide("x", X),
+    tabler("chart-dots", tablerChartDots),
+    tabler("column-insert-right", tablerColumnInsertRight),
+    tabler("column-remove", tablerColumnRemove),
+    tabler("list-search", tablerListSearch),
+    tabler("logic-and", tablerLogicAnd),
+    tabler("logic-not", tablerLogicNot),
+    tabler("logic-or", tablerLogicOr),
+    tabler("math-greater", tablerMathGreater),
+    tabler("math-lower", tablerMathLower),
+    tabler("math-max-min", tablerMathMaxMin),
+    tabler("number-123", tablerNumber123),
+    tabler("row-insert-bottom", tablerRowInsertBottom),
+    tabler("row-remove", tablerRowRemove),
+    tabler("table-export", tablerTableExport),
+    tabler("table-import", tablerTableImport),
   ].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
 );
 

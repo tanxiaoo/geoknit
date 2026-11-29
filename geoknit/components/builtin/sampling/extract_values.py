@@ -2,7 +2,7 @@
 # name: Extract Values
 # category: Sampling
 # group: Extract
-# icon: gis:poi-info
+# icon: gis:search-coord
 # description: Read all bands of a raster at each point (one column per band, attributes kept).
 # inputs:
 #   points: Vector

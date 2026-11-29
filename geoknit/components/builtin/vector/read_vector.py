@@ -2,7 +2,7 @@
 # name: Read Vector
 # category: Vector
 # group: Files
-# icon: gis:polygon-pt
+# icon: gis:shape-file
 # description: Read a vector file (GeoPackage, Shapefile, GeoJSON, GeoParquet).
 # inputs:
 #   path: Text

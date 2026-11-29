@@ -167,6 +167,8 @@ export interface ComponentEntry {
   inputs: PortView[];
   outputs: PortView[];
   requires: string[];
+  /** Extra words the ribbon search matches (`tags:` header). */
+  tags: string[];
   settings: SettingView[];
   editable_ports?: EditablePorts | null;
 }

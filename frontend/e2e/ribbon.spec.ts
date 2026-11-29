@@ -16,15 +16,15 @@ test("the Raster tab shows its groups in layout order", async ({ page }) => {
   expect(res.ok()).toBeTruthy();
   const { tabs } = (await res.json()) as { tabs: Tab[] };
   const raster = tabs.find((t) => t.name === "Raster");
-  expect(raster?.groups).toEqual(["Files", "Bands", "Calculate", "Extent"]);
+  expect(raster?.groups).toEqual(["Files", "Bands", "Calculate", "Extent", "Convert"]);
 
   // tabs in the fixed order (allTextContents does not wait: wait for the ribbon first)
   await expect(page.getByTestId("tab-Raster")).toBeVisible();
   const names = await page.locator(".gk-tab").allTextContents();
-  expect(names.slice(0, 3)).toEqual(["Params", "Vector", "Raster"]);
+  expect(names.slice(0, 6)).toEqual(["Params", "Maths", "Sets", "Table", "Vector", "Raster"]);
 
   await page.getByTestId("tab-Raster").click();
-  await expect(page.locator(".gk-ribbon-group-label")).toHaveText(["Files", "Bands", "Calculate", "Extent"]);
+  await expect(page.locator(".gk-ribbon-group-label")).toHaveText(["Files", "Bands", "Calculate", "Extent", "Convert"]);
   await expect(page.getByTestId("ribbon-group-Files").locator(".gk-component-button")).toHaveText([
     "Read Raster",
     "Write Raster",
@@ -32,6 +32,7 @@ test("the Raster tab shows its groups in layout order", async ({ page }) => {
   await expect(page.getByTestId("ribbon-group-Extent").locator(".gk-component-button")).toHaveText([
     "Clip",
     "Align Raster",
+    "Reproject Raster",
   ]);
   // the centre-strip colour comes from the tabs answer
   await expect(
@@ -40,7 +41,7 @@ test("the Raster tab shows its groups in layout order", async ({ page }) => {
   // Change 01 step 7: a vendored Font-GIS icon, drawn inline in currentColor.
   const legend = page
     .getByTestId("ribbon-builtin/raster/reclassify")
-    .locator('[data-icon="gis:map-legend"] svg');
+    .locator('[data-icon="gis:layer-landcover"] svg');
   await expect(legend).toHaveAttribute("fill", "currentColor");
   await expect(legend).toHaveCSS("color", "rgb(11, 122, 124)");
   const box = await legend.boundingBox();

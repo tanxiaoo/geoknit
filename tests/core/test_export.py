@@ -243,6 +243,43 @@ def test_helpers_are_vendored(tmp_path: Path) -> None:
     assert proc.stdout.endswith("--- Panel n3 ---\n3\n--- Panel n5 ---\n(empty)\n")
 
 
+USES_EXPR = """\
+# geoknit: component
+# name: Expression
+# category: Maths
+# inputs:
+#   a: Number
+# outputs:
+#   result: Number
+
+# --- settings ---
+expression = "a * 2 + b"
+
+# --- code ---
+from geoknit.helpers import parse_positions, safe_eval
+
+result = safe_eval(expression, {"a": a, "b": len(parse_positions("0, 1", n=3))})
+"""
+
+
+def test_safe_eval_is_vendored(tmp_path: Path) -> None:
+    g = Graph()
+    c = _inline(g, USES_EXPR)
+    s = g.add_component(PARAM_SLIDER).id
+    g.set_slider(s, min=0, max=10, step=1, value=5)
+    g.add_wire(s, "value", c, "a")
+    p = _panel(g, c, "result")
+    ex = InProcessExecutor(g)
+    assert ex.run().ok
+    assert ex.output(c, "result") == 12
+    result = export_script(g)
+    assert result.warnings == []
+    assert "def safe_eval(" in result.script and "def parse_positions(" in result.script
+    proc = _run_blocked(result.script, tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.endswith(f"--- Panel {p} ---\n12\n")
+
+
 USES_COLOR = """\
 # geoknit: component
 # name: Shade

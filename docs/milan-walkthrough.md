@@ -38,8 +38,9 @@ it opens read-only until you click **Trust**.
 
 - **Top bar**: the file name and whether it is saved, the worker (the Python
   process that runs components), **Export .py**, **Stop** and **Run**.
-- **Ribbon**: the components by category (Params, Vector, Raster, Sampling,
-  Model, Validation, Display, Script), and a search box.
+- **Ribbon**: the components by category (Params, Maths, Sets, Table,
+  Vector, Raster, Sampling, Model, Validation, Display, Script), in groups
+  inside each tab, and a search box.
 - **Folder tree** (left): the project folder. Drag a file onto the canvas to
   get a Text node with its path.
 - **Canvas**: the workflow. Data flows from left to right, from an output on

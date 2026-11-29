@@ -13,7 +13,7 @@ export function LayerNode({ id, data, selected }: NodeProps<GkNode>) {
   const canvasDisplay = useStore((s) => s.graph?.workflow.view.display ?? "text");
   const colour = useCategoryColour("Display");
   const display = view.display === "default" ? canvasDisplay : view.display;
-  const Icon = iconFor("gis:layers", "Display");
+  const Icon = iconFor("gis:layer-edit", "Display");
   const state = view.state ?? "never_run";
   const name = view.layer?.value?.name;
   return (

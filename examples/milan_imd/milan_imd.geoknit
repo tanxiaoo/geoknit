@@ -122,6 +122,7 @@
         160
       ],
       "settings": {
+        "allocation": "equal",
         "class_field": "cls",
         "value_field": "IMD"
       },

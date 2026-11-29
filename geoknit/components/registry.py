@@ -189,6 +189,7 @@ class Registry:
                     "inputs": [input_view(p) for p in spec.inputs.values()],
                     "outputs": [output_view(p) for p in spec.outputs.values()],
                     "requires": list(spec.requires),
+                    "tags": list(spec.tags),
                     "editable_ports": spec.ports.as_dict() if spec.ports else None,
                 }
             )

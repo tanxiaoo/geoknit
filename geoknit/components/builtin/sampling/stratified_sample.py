@@ -3,7 +3,7 @@
 # category: Sampling
 # group: Draw
 # icon: gis:layers-poi
-# description: Draw the same number of random points per class, at pixel centres inside the AOI.
+# description: Draw random points per class (equal or by class area) at pixel centres in the AOI.
 # inputs:
 #   classes: Raster
 #   value: Raster
@@ -17,10 +17,14 @@
 # --- settings ---
 value_field = "value"
 class_field = "cls"
+allocation = "equal"  # options: equal | proportional
 
 # --- code ---
 # Reads one band of the class and value rasters inside the AOI's bounding
 # box: sampling has to look at every pixel there.
+# allocation: equal = n points in every class; proportional = n points in
+# all, shared by the classes' pixel counts (largest remainders, ties to the
+# smaller class value).
 import warnings
 
 import geopandas as gpd
@@ -46,13 +50,25 @@ ok = inside & ~invalid_mask(c_vals, nodata_value(classes))
 ok &= ~invalid_mask(v_vals, nodata_value(value))
 
 rng = np.random.default_rng(int(seed))
-n_per_class = int(n)
+class_values, class_pixels = np.unique(c_vals[ok], return_counts=True)
+if allocation == "equal":
+    quotas = [int(n)] * len(class_values)
+elif allocation == "proportional":
+    exact = int(n) * class_pixels / max(int(class_pixels.sum()), 1)
+    quotas = np.floor(exact).astype("int64")
+    extra = int(n) - int(quotas.sum())
+    if extra > 0:
+        order = np.argsort(-(exact - quotas), kind="stable")
+        quotas[order[:extra]] += 1
+    quotas = [int(q) for q in quotas]
+else:
+    raise ValueError(f'allocation must be "equal" or "proportional", not "{allocation}"')
 chosen_parts = []
-for cls in np.unique(c_vals[ok]):
+for cls, quota in zip(class_values, quotas, strict=True):
     idx = np.flatnonzero(ok & (c_vals == cls))
-    if len(idx) < n_per_class:
+    if len(idx) < quota:
         warnings.warn(f"class {cls:g} has only {len(idx)} pixels; taking all of them")
-    chosen_parts.append(rng.choice(idx, size=min(n_per_class, len(idx)), replace=False))
+    chosen_parts.append(rng.choice(idx, size=min(quota, len(idx)), replace=False))
 chosen = np.concatenate(chosen_parts) if chosen_parts else np.array([], dtype="int64")
 rows, cols = np.unravel_index(chosen, c_vals.shape)
 cls_values = c_vals[rows, cols]

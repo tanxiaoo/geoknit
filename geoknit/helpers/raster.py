@@ -14,6 +14,7 @@ from geoknit.core.types import RASTER_CHUNKS, raster_band_names
 __all__ = [
     "RASTER_CHUNKS",
     "band_indices",
+    "check_same_grid",
     "invalid_mask",
     "nodata_value",
     "raster_band_names",
@@ -59,6 +60,39 @@ def select_bands(raster: Any, bands: str | list[Any]) -> Any:
     return out
 
 
+def check_same_grid(rasters: dict[str, Any], hint: str = "use Align Raster first") -> None:
+    """Raise ``ValueError`` unless all ``rasters`` (label → raster) share one grid.
+
+    The grid is the CRS, the pixel transform and the size in pixels. The message
+    names the first raster that differs, what differs, and ``hint``.
+    """
+    import rioxarray  # noqa: F401  (registers .rio)
+
+    items = list(rasters.items())
+    if len(items) < 2:
+        return
+    first_label, first = items[0]
+
+    def grid(da: Any) -> tuple[Any, tuple[float, ...], tuple[int, int]]:
+        return da.rio.crs, tuple(da.rio.transform())[:6], (int(da.sizes["y"]), int(da.sizes["x"]))
+
+    crs0, transform0, shape0 = grid(first)
+    for label, da in items[1:]:
+        crs, transform, shape = grid(da)
+        if crs != crs0:
+            what = f"CRS {crs} vs {crs0}"
+        elif shape != shape0:
+            what = f"size {shape[1]} × {shape[0]} px vs {shape0[1]} × {shape0[0]} px"
+        elif not all(
+            abs(a - b) <= 1e-9 * max(1.0, abs(b))
+            for a, b in zip(transform, transform0, strict=True)
+        ):
+            what = "pixel size or position"
+        else:
+            continue
+        raise ValueError(f"{label} is not on the grid of {first_label} ({what}): {hint}")
+
+
 def nodata_value(raster: Any) -> Any:
     """The nodata value still present in the data (``None`` when masked to NaN)."""
     import rioxarray  # noqa: F401  (registers .rio)
@@ -77,6 +111,23 @@ def invalid_mask(values: Any, nodata: Any) -> Any:
     if nodata is not None and not (isinstance(nodata, float) and np.isnan(nodata)):
         bad = bad | (v == nodata)
     return bad
+
+
+def bounds_window(
+    bounds: Any, transform: Any, height: int, width: int
+) -> tuple[int, int, int, int]:
+    """The pixel rows and columns ``(r0, r1, c0, c1)`` covering ``bounds``
+    (minx, miny, maxx, maxy), clipped to the grid; empty when ``r1 <= r0`` or
+    ``c1 <= c0``. Works whichever way the rows run (y down or up)."""
+    import math
+
+    inv = ~transform
+    corners = [inv * (x, y) for x in (bounds[0], bounds[2]) for y in (bounds[1], bounds[3])]
+    c0 = max(math.floor(min(c for c, _ in corners)), 0)
+    c1 = min(math.ceil(max(c for c, _ in corners)), width)
+    r0 = max(math.floor(min(r for _, r in corners)), 0)
+    r1 = min(math.ceil(max(r for _, r in corners)), height)
+    return int(r0), int(r1), int(c0), int(c1)
 
 
 def write_cog(raster: Any, path: str | Path, compress: str = "deflate") -> Path:

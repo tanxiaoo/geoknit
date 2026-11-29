@@ -26,6 +26,21 @@ def test_parse_header_ports_and_settings() -> None:
     assert (sep.widget, sep.options) == ("dropdown", ("-", "_", "+"))
 
 
+def test_tags() -> None:
+    assert parse_component(HEADER + "# --- code ---\ny = 1\n").tags == []
+    tagged = HEADER.replace("# outputs:", "# tags: [select, band math]\n# outputs:")
+    spec = parse_component(tagged + "# --- code ---\ny = 1\n")
+    assert spec.tags == ["select", "band math"]
+
+
+@pytest.mark.parametrize("value", ["select", "[select, 3]", "{a: b}", '[""]'])
+def test_bad_tags(value: str) -> None:
+    source = HEADER.replace("# outputs:", f"# tags: {value}\n# outputs:") + "# --- code ---\n"
+    with pytest.raises(ComponentParseError) as exc:
+        parse_component(source)
+    assert "tags must be a list of words" in exc.value.message
+
+
 def test_file_write_input() -> None:
     from tests.core.sources import WRITE_FILE
 

@@ -56,6 +56,35 @@ def test_stratified_sample(layers: dict) -> None:
     assert again.geometry.equals(points.geometry)  # same seed, same points
 
 
+def test_stratified_sample_proportional_allocation(layers: dict) -> None:
+    """allocation="proportional": n points in all, shared by pixel counts (largest remainders)."""
+    from rasterio.features import geometry_mask
+
+    classes, aoi = layers["classes"], layers["aoi"]
+    out = ok(
+        "sampling/stratified_sample",
+        classes=classes, value=layers["imd"], aoi=aoi, n=101, seed=2, allocation="proportional",
+    )  # fmt: skip
+    points = out["points"]
+    assert len(points) == 101
+    # Expected quotas from the pixel counts inside the AOI.
+    c = classes.isel(band=0).rio.clip_box(*aoi.total_bounds)
+    inside = ~geometry_mask(aoi.geometry, out_shape=c.shape, transform=c.rio.transform())
+    values = c.values[inside]
+    keys, counts = np.unique(values[values != 0], return_counts=True)
+    exact = 101 * counts / counts.sum()
+    quotas = np.floor(exact).astype(int)
+    order = np.argsort(-(exact - quotas), kind="stable")
+    quotas[order[: 101 - quotas.sum()]] += 1
+    got = points["cls"].value_counts().reindex(keys, fill_value=0).to_numpy()
+    assert got.tolist() == quotas.tolist()
+    bad = run_builtin(
+        "sampling/stratified_sample",
+        classes=classes, value=layers["imd"], aoi=aoi, n=5, seed=0, allocation="neyman",
+    )  # fmt: skip
+    assert "allocation must be" in (bad.error or "")
+
+
 def test_stratified_sample_warns_for_small_classes(layers: dict) -> None:
     result = run_builtin(
         "sampling/stratified_sample",

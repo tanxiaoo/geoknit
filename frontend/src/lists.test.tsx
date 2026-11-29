@@ -145,6 +145,7 @@ describe("drag rule: a list output into an item input", () => {
       inputs: sum.inputs,
       outputs: [{ name: "total", type: "Number", access: "item" }],
       requires: [],
+      tags: [],
       settings: [],
     };
     const types = ["Number" as const];

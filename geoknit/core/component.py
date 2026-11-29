@@ -167,6 +167,8 @@ class ComponentSpec:
     """``ports: {inputs: editable, ...}``; ``None``: the ports cannot be edited."""
     group: str | None = None
     """``group:``, the ribbon group inside the tab; ``None``: group "Other"."""
+    tags: list[str] = field(default_factory=list)
+    """``tags:``, extra words the ribbon search matches."""
 
     @property
     def settings_values(self) -> dict[str, Any]:
@@ -265,6 +267,11 @@ def parse_component(source: str) -> ComponentSpec:
     group = header.get("group")
     if group is not None and (isinstance(group, (dict, list)) or not str(group).strip()):
         raise ComponentParseError("group must be a name, e.g. group: Overlay")
+    tags = header.get("tags")
+    if tags is None:
+        tags = []
+    if not isinstance(tags, list) or not all(isinstance(t, str) and t.strip() for t in tags):
+        raise ComponentParseError("tags must be a list of words, e.g. tags: [select, filter]")
     return ComponentSpec(
         source=source,
         name=name,
@@ -279,6 +286,7 @@ def parse_component(source: str) -> ComponentSpec:
         blocks=blocks,
         ports=editable,
         group=None if group is None else str(group).strip(),
+        tags=[t.strip() for t in tags],
     )
 
 

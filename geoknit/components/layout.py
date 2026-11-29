@@ -54,12 +54,12 @@ PARAM_ICONS: dict[str, str] = {
     "param/text": "lucide:type",
     "param/number": "lucide:hash",
     "param/slider": "lucide:sliders-horizontal",
-    "param/toggle": "lucide:toggle-right",
+    "param/toggle": "lucide:toggle-left",
     "param/value_list": "lucide:list",
     "param/color": "gis:color",
-    "param/colormap": "lucide:rainbow",
-    "param/panel": "lucide:sticky-note",
-    "param/layer": "gis:layers",
+    "param/colormap": "gis:map-legend",
+    "param/panel": "lucide:clipboard-list",
+    "param/layer": "gis:layer-edit",
     "param/map": "gis:map",
 }
 """Icons of the Params nodes (they have no header); every kind in ``PARAMS`` has one."""
@@ -142,6 +142,7 @@ def param_entry(kind: str) -> dict[str, Any]:
         "inputs": [input_view(p) for p in inputs.values()],
         "outputs": [output_view(p) for p in outputs.values()],
         "requires": [],
+        "tags": [],
         "settings": [],
         "editable_ports": None,
     }

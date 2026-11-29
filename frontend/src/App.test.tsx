@@ -57,6 +57,7 @@ function entry(ref: string, category: string, extra: Partial<ComponentEntry> = {
     inputs: [],
     outputs: [],
     requires: [],
+    tags: [],
     settings: [],
     ...extra,
   };

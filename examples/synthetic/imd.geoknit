@@ -122,6 +122,7 @@
         160
       ],
       "settings": {
+        "allocation": "equal",
         "class_field": "cls",
         "value_field": "IMD"
       },
@@ -349,6 +350,94 @@
       "position": [
         2120,
         120
+      ]
+    },
+    {
+      "component": "builtin/raster/raster_calculator",
+      "display": "default",
+      "id": "n26",
+      "position": [
+        620,
+        680
+      ],
+      "settings": {
+        "dtype": "float32",
+        "expression": "(a[\"A07\"] - a[\"A03\"]) / (a[\"A07\"] + a[\"A03\"])",
+        "nodata": -9999
+      },
+      "version": "0.1.0"
+    },
+    {
+      "component": "param/panel",
+      "id": "n27",
+      "position": [
+        920,
+        680
+      ],
+      "size": [
+        360,
+        110
+      ]
+    },
+    {
+      "component": "param/text",
+      "id": "n28",
+      "position": [
+        0,
+        840
+      ],
+      "value": "cls == 4 and IMD > 50"
+    },
+    {
+      "component": "builtin/table/select_rows",
+      "display": "default",
+      "id": "n29",
+      "position": [
+        620,
+        840
+      ],
+      "settings": {
+        "invert": false
+      },
+      "version": "0.1.0"
+    },
+    {
+      "component": "param/slider",
+      "id": "n30",
+      "max": 200,
+      "min": 0,
+      "position": [
+        620,
+        980
+      ],
+      "step": 5,
+      "value": 50
+    },
+    {
+      "component": "builtin/vector/buffer",
+      "display": "default",
+      "id": "n31",
+      "position": [
+        920,
+        900
+      ],
+      "settings": {
+        "cap": "round",
+        "dissolve": false,
+        "resolution": 16
+      },
+      "version": "0.1.0"
+    },
+    {
+      "component": "param/panel",
+      "id": "n32",
+      "position": [
+        1220,
+        900
+      ],
+      "size": [
+        280,
+        110
       ]
     }
   ],
@@ -639,6 +728,76 @@
       "to": [
         "n25",
         "layers"
+      ]
+    },
+    {
+      "from": [
+        "n12",
+        "raster"
+      ],
+      "to": [
+        "n26",
+        "a"
+      ]
+    },
+    {
+      "from": [
+        "n26",
+        "result"
+      ],
+      "to": [
+        "n27",
+        "data"
+      ]
+    },
+    {
+      "from": [
+        "n9",
+        "points"
+      ],
+      "to": [
+        "n29",
+        "data"
+      ]
+    },
+    {
+      "from": [
+        "n28",
+        "value"
+      ],
+      "to": [
+        "n29",
+        "where"
+      ]
+    },
+    {
+      "from": [
+        "n29",
+        "selected"
+      ],
+      "to": [
+        "n31",
+        "vector"
+      ]
+    },
+    {
+      "from": [
+        "n30",
+        "value"
+      ],
+      "to": [
+        "n31",
+        "distance"
+      ]
+    },
+    {
+      "from": [
+        "n31",
+        "buffered"
+      ],
+      "to": [
+        "n32",
+        "data"
       ]
     }
   ]

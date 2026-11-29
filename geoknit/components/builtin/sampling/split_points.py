@@ -2,7 +2,7 @@
 # name: Split Points
 # category: Sampling
 # group: Split
-# icon: gis:split
+# icon: lucide:split
 # description: Split points or table rows into random training and test parts.
 # inputs:
 #   data: {type: [Table, Vector]}

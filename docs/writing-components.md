@@ -79,6 +79,7 @@ line and parses the rest.
 | `outputs` | no | Port name → type, or a mapping with `type` or `like`, and `access`. |
 | `ports` | no | Lets the user add, remove and rename ports in the Settings tab (below). |
 | `requires` | no | pip package names the code needs, e.g. `[scikit-learn]`. |
+| `tags` | no | Other words the ribbon search finds it by, e.g. `[select, filter]`. |
 
 In the ribbon, a pack's groups come after the built-in groups of the same
 tab, in alphabetical order, and components are alphabetical inside a group. A
@@ -127,6 +128,15 @@ n = 10  # range: 1..100000
 first = data.head(int(n))
 print(f"kept {len(first)} of {len(data)} rows")
 ```
+
+Wire the sample points of a Stratified Sample (a Vector) into `data` and
+`first` is a Vector too: it can go into Buffer or a Map Viewer, and it keeps
+the geometry column and the CRS, because `head` returns a GeoDataFrame. Wire
+an Extract Values table (a Table) instead and `first` becomes a Table, which
+fits Random Forest but no longer a Map Viewer; GeoKnit removes the wires that
+stopped fitting. The code is the same for both: pandas and geopandas share
+`head`, `query`, `sort_values` and column access. The built-in Table tools
+(Select Rows, Sort Rows, Add Column, …) are written this way.
 
 - `type: [Table, Vector]`: a wire connects when its type is one of the listed
   ones. A value of another type is refused with
@@ -200,7 +210,9 @@ wrong type (`output "count": expected Number, got Text`) is an error too.
 
 `INPUTS` is handy when the inputs are not known in advance, for example in a
 component with editable ports that evaluates an expression over them
-(`eval(expression, {}, INPUTS)`). A port or setting cannot be called `INPUTS`.
+(`safe_eval(expression, INPUTS)`, see [Helpers](#helpers); a worked example
+is under [Special ports](#special-ports)). A port or setting cannot be called
+`INPUTS`.
 
 Imports go in the code block, not the settings block. Import what the code
 needs each time: every run starts from a fresh namespace.
@@ -299,6 +311,62 @@ same:
 `types`, are refused. A new port gets a free name and the first of `types`.
 Combine it with `INPUTS` to use ports whose names you do not know in advance.
 
+A weighted sum of any number of rasters and numbers, for example a
+suitability score:
+
+```python
+# geoknit: component
+# name: Weighted Sum
+# category: Raster
+# group: Calculate
+# icon: lucide:sigma
+# description: Add up every input times its weight, e.g. a suitability score from several layers.
+# ports: {inputs: editable, types: [Raster, Number]}
+# inputs:
+#   a: Raster
+#   b: Raster
+# outputs:
+#   total: Raster
+# requires: [xarray]
+
+# --- settings ---
+weights = "a=1, b=1"  # name=weight for each input; an input not listed weighs 1
+
+# --- code ---
+import xarray as xr
+
+from geoknit.helpers import check_same_grid, parse_mapping
+
+w = {name: float(value) for name, value in parse_mapping(weights).items()}
+unknown = sorted(set(w) - set(INPUTS))
+if unknown:
+    raise ValueError(f"weights name {', '.join(unknown)}, which is not an input")
+rasters = {k: v for k, v in INPUTS.items() if isinstance(v, xr.DataArray)}
+if not rasters:
+    raise ValueError("connect at least one Raster")
+for name, raster in rasters.items():
+    if raster.sizes["band"] != 1:
+        raise ValueError(f'"{name}" has {raster.sizes["band"]} bands: use Band Select first')
+check_same_grid(rasters)
+# drop the band number: xarray would only add bands with the same number
+layers = {k: v.squeeze("band", drop=True) if k in rasters else v for k, v in INPUTS.items()}
+total = sum(w.get(name, 1.0) * value for name, value in layers.items())
+total = total.astype("float32").expand_dims(band=[1])
+total.attrs["long_name"] = ("total",)
+print(" + ".join(f"{w.get(name, 1.0):g} × {name}" for name in INPUTS))
+```
+
+It starts with the inputs `a` and `b`. In the Settings tab, under Inputs, the
+user clicks **+ Add input** (it arrives as `x`, a Raster), renames it `c` and
+makes it a Number. Now `INPUTS` is `{"a": …, "b": …, "c": …}` in that order,
+a wire from a slider into `c` adds a constant, and
+`weights = "a=2, b=1, c=0.5"` weighs all three. Renaming `b` to `slope`
+renames it in `INPUTS` too, so the weights then say `slope=…`. The header in
+the file is rewritten with the new ports, so the file stays the whole truth
+about the node. The code never names `c` or `slope`: it only goes through
+`INPUTS`. Raster Calculator and Maths ›
+Expression work the same way, with an expression instead of weights.
+
 ## Helpers
 
 `geoknit.helpers` holds what the built-ins share. Use it freely: an exported
@@ -313,6 +381,13 @@ script carries a copy, so it still runs without GeoKnit.
 | `write_cog(raster, path, compress)` | write a Cloud Optimized GeoTIFF window by window |
 | `values_at_points(raster, points)`, `pixel_of(raster, xs, ys)` | raster values at points without loading the raster |
 | `RASTER_CHUNKS` | the chunks GeoKnit opens rasters with |
+| `check_same_grid(rasters, hint)` | an error naming the rasters (a dict name → raster) that are not on one grid |
+| `safe_eval(expression, names)` | evaluate a short expression (numbers, the given names, arithmetic, comparisons, `and or not`, `& \| ~`, subscripts, and the functions in `EXPR_FUNCTIONS`); anything else is an error naming the part |
+| `table_eval(expression, frame)` | the same over the columns of a table or vector layer (any column in backticks: `` `land cover` == 2 ``) |
+| `parse_positions(text, n)` | `"0, 3, 5-7, -1"` → row positions (from 0, ranges inclusive, negative from the end) |
+| `parse_coords(text)`, `parse_geometry(text, kind)` | `"x y, x y, …"` or WKT → coordinates, or a point, line or polygon |
+| `parse_mapping(text)` | `"a=b, c=d"` → `{"a": "b", "c": "d"}` |
+| `match_crs(first, second)`, `require_projected(layer, what)` | reproject the second layer to the first's CRS (with one log line); stop on a geographic CRS where distances or areas are needed |
 
 `geoknit.helpers.model` has `choose_features(table, target, features)` and
 `training_data(table, target, features)`, used by Random Forest and SVM.

@@ -471,7 +471,7 @@ printed text there.
 - "Open in VS Code" writes the component file to a temporary folder and
   starts VS Code (its `code` command) on it. While the server runs, the file
   is watched: saving it in VS Code applies the text to the node (one undo
-  step, as from the Code tab; held back while a run is active), and changes
+  step, as from the Code tab; also during a run), and changes
   made in GeoKnit (Settings tab, undo) are written back to the file.
   Opening another workflow stops the watching. Without `code` on the PATH the
   request is refused with a message saying so.
@@ -676,7 +676,8 @@ Run:
   upstream. With view nodes in the graph, plans follow the whole graph's
   topological order, so a Panel on a Map Layer runs after a component wired
   into the layer's style.
-- A `style` PATCH is refused during a run (409), as other result edits.
+- A `style` PATCH during a run is applied at once, as other result edits
+  (SPEC 9, "Edits during a run").
 
 ### Run commands
 
@@ -1720,7 +1721,7 @@ Details:
   `style` (merged like `map`: a `null` field resets it, `style: null` resets
   every field; a ramp name is accepted for `colormap` and saved as
   `{"kind": "continuous", "name": …}`; an unknown field or bad value answers
-  `400`; refused during a run, `409`).
+  `400`; applied at once during a run).
   - `ports` is `{inputs?, outputs?}`, each a list of `{name, type, types?,
     like?, access?, file?, was?}` where `was` is the old name of a renamed
     port. A side left out stays as it is; a side sent back unchanged keeps its
@@ -1797,10 +1798,18 @@ Details:
   route stays stateless (a port key plus query parameters): the server never
   resolves node ids there.
 - `POST /api/run` starts the run in the background and answers `202
-  {plan}` at once; progress arrives on `/ws`. While a run is active, a second
-  run and every edit that changes results answer `409` ("stop the run
-  first"); position, display and group changes are still allowed, undo and
-  redo are not.
+  {plan}` at once; progress arrives on `/ws`. The run works on a snapshot
+  taken when it starts. Edits during a run (nodes, wires, delete, paste,
+  ports, settings, values, undo/redo, autosave restore) apply to the graph
+  at once and answer as usual; a node an edit marks out of date is not run
+  in the current run (nor its downstream), stays out of date, logs "skipped:
+  changed during the run" and is listed in `report.superseded`. A result
+  whose node's key changed meanwhile, or whose node was deleted, stays in
+  the cache and the node stays out of date (`done` event with `stale:
+  true`). Only a second Run or Test, opening another workflow, Clear cache
+  and Save as into another folder answer `409` during a run ("A run is
+  active: stop it or wait for it to finish"); a plain Save, and Save as in
+  the same folder, save the live graph.
 - Errors answer `{"detail": message}`: `400` for refused edits (the
   messages of sections 3–5), `403` for a read-only workflow (section 11),
   `404` for an unknown node.

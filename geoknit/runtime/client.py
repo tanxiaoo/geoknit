@@ -11,6 +11,7 @@ from __future__ import annotations
 import multiprocessing
 import threading
 import time
+from dataclasses import dataclass
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from pathlib import Path
@@ -18,18 +19,32 @@ from typing import Any
 
 from geoknit.core import types, views
 from geoknit.core.cache import DEFAULT_LIMIT, CacheMiss, DiskCache, GraphKeys, compute_keys
-from geoknit.core.executor import Event, EventFn, RunReport
+from geoknit.core.executor import (
+    SUPERSEDED_MSG,
+    Event,
+    EventFn,
+    RunGuard,
+    RunReport,
+    snapshot_parents,
+)
 from geoknit.core.graph import (
     PARAM_LAYER,
     PARAM_MAP,
     PARAM_PANEL,
     VALUE_PARAMS,
     Graph,
-    Node,
-    param_output,
 )
 from geoknit.core.layers import LayerBuild, origin_wire
-from geoknit.core.solver import DONE, ERROR, RUN_ALL, RUN_TEST, RUNNING, SKIPPED, Solver
+from geoknit.core.solver import (
+    DONE,
+    ERROR,
+    OUT_OF_DATE,
+    RUN_ALL,
+    RUN_TEST,
+    RUNNING,
+    SKIPPED,
+    Solver,
+)
 from geoknit.runtime import protocol as p
 from geoknit.runtime.worker import worker_main
 
@@ -64,6 +79,7 @@ class WorkerExecutor:
         cache_limit: int = DEFAULT_LIMIT,
         use_disk_cache: bool = True,
         on_event: EventFn | None = None,
+        lock: threading.RLock | None = None,
     ) -> None:
         self.graph = graph
         self.solver = solver or Solver(graph)
@@ -84,7 +100,16 @@ class WorkerExecutor:
         self.layers: dict[str, LayerBuild] = {}
         """Each Map Layer's layer as last built (``refresh_views``), for its window."""
 
+        self.lock = lock if lock is not None else threading.RLock()
+        """Guards the graph, the states and the stores above. A server passes its
+        session lock, so a run's snapshot and its results are taken under the same
+        lock as edits (change 05, section 3)."""
+        self._guard: RunGuard | None = None
+        """The active run's superseded set."""
+        self._live: tuple[int, GraphKeys] | None = None
+        """Keys of the live graph during a run, with the edit count they belong to."""
         self._lock = threading.Lock()
+        """Guards the worker process (``_running``, ``_proc``)."""
         self._proc: BaseProcess | None = None
         self._conn: Connection | None = None
         self._ready = False
@@ -261,6 +286,12 @@ class WorkerExecutor:
             for store in (self.summaries, self.views, self.logs, self.errors, self._done_ports):
                 store.pop(n, None)
             self.layers.pop(n, None)
+        guard = self._guard
+        if guard is not None:  # an edit during a run: those nodes are not run in it
+            guard.supersede(changed | removed)
+            for n in changed:
+                if n in self.graph.nodes:
+                    guard.supersede(self.solver.downstream(n))
 
     # ── view nodes (change 03, section 4) ──
     def refresh_views(self, keys: GraphKeys | None = None) -> GraphKeys:
@@ -332,122 +363,212 @@ class WorkerExecutor:
             self.on_event(Event(kind, node_id, data))
 
     # ── running ──
-    def run(self, mode: str = RUN_ALL, node_id: str | None = None) -> RunReport:
-        report = RunReport()
-        keys = compute_keys(self.graph, self.base_dir, self)
-        stale = {
-            n
-            for n, ports in self._done_ports.items()
-            if self.solver.states.get(n) == DONE
-            and keys.ports.get(n) != ports
-            and not self.graph.nodes[n].is_view
-        }
-        if stale:  # a file it reads changed on disk (SPEC 6 "Out of date")
-            self.solver.invalidate(stale)
-        plan = self.solver.plan(mode, node_id)
+    def prepare(self, mode: str = RUN_ALL, node_id: str | None = None) -> RunSnapshot:
+        """Take the run's snapshot under ``lock`` (change 05, section 3): the plan,
+        each node's source, kind, input and node keys, the Params values. From now
+        on edits add the nodes they change to the run's superseded set; ``run``
+        must follow."""
+        with self.lock:
+            keys = compute_keys(self.graph, self.base_dir, self)
+            stale = {
+                n
+                for n, ports in self._done_ports.items()
+                if self.solver.states.get(n) == DONE
+                and keys.ports.get(n) != ports
+                and not self.graph.nodes[n].is_view
+            }
+            if stale:  # a file it reads changed on disk (SPEC 6 "Out of date")
+                self.solver.invalidate(stale)
+            plan = self.solver.plan(mode, node_id)
+            snapshot = RunSnapshot(
+                mode=mode,
+                plan=plan,
+                keys=keys,
+                nodes={nid: self._snap_node(nid, keys) for nid in plan},
+                ready={n for n, state in self.solver.states.items() if state == DONE},
+                views={n for n, v in self.graph.nodes.items() if v.is_view},
+                guard=RunGuard(plan, snapshot_parents(self.graph, plan)),
+            )
+            self.refresh_views(keys)
+            self._guard = snapshot.guard
+            self._live = (snapshot.guard.generation, keys)
+            return snapshot
 
+    def _snap_node(self, nid: str, keys: GraphKeys) -> NodeRun:
+        g, node = self.graph, self.graph.nodes[nid]
+        inputs: dict[str, str | list[str]] = {}
+        list_keys: set[str] = set()
+        for name, upstream in keys.inputs[nid].items():
+            if node.inputs[name].access == "list":
+                inputs[name] = upstream
+                wires = g.wires_into(nid, name)  # same order as ``upstream``
+                list_keys.update(
+                    k
+                    for k, w in zip(upstream, wires, strict=True)
+                    if g.output_is_list(w.src, w.src_port)
+                )
+            else:
+                inputs[name] = upstream[0]
+        panel = g.wires_into(nid, "data") if node.component == PARAM_PANEL else []
+        return NodeRun(
+            id=nid,
+            component=node.component,
+            is_param=node.is_param,
+            source=node.source,
+            parse_error=str(node.parse_error) if node.parse_error is not None else None,
+            node_key=keys.nodes[nid],
+            ports=dict(keys.ports[nid]),
+            inputs=inputs,
+            list_keys=frozenset(list_keys),
+            output_types=g.resolved_output_types(nid) if not node.is_param else {},
+            list_outputs=g.list_outputs(nid) if not node.is_param else frozenset(),
+            wires=[(w.src, w.dst_port) for w in g.wires_into(nid)],
+            panel_src=(panel[0].src, panel[0].src_port) if panel else None,
+            write_paths=write_paths(g, nid, keys),
+        )
+
+    def _current_keys(self, *, fresh: bool = False) -> GraphKeys:
+        """Keys of the live graph (call under ``lock``); computed again only after
+        an edit during the run, or when ``fresh``."""
+        guard = self._guard
+        generation = guard.generation if guard is not None else -1
+        if fresh or self._live is None or self._live[0] != generation:
+            self._live = (generation, compute_keys(self.graph, self.base_dir, self))
+        return self._live[1]
+
+    def run(
+        self,
+        mode: str = RUN_ALL,
+        node_id: str | None = None,
+        *,
+        snapshot: RunSnapshot | None = None,
+    ) -> RunReport:
+        """Run a plan on its snapshot (``prepare``; taken here without one)."""
+        if snapshot is None:
+            snapshot = self.prepare(mode, node_id)
+        report = RunReport()
+        values = dict(snapshot.keys.values)
+        outcomes: dict[str, str] = {}
         with self._lock:
             self._running, self._stop_requested = True, False
         try:
             try:
                 self._ensure_ready()
-                for key, value in keys.values.items():
+                for key, value in values.items():
                     self._send(p.PutValue(key, value))
             except (_Stopped, _Crashed):
                 self._recover()
                 return report
-            self.refresh_views(keys)
-            for nid in plan:
-                if not self._run_node(self.graph.node(nid), keys, report, test=mode == RUN_TEST):
+            for nid in snapshot.plan:
+                go = self._run_node(snapshot, snapshot.nodes[nid], values, outcomes, report)
+                if not go:
                     break
-                keys = self._after_node(nid, keys)
+                self._after_node(nid, values)
         finally:
+            with self.lock:
+                self._guard, self._live = None, None
             with self._lock:
                 self._running, self._stop_requested = False, False
         return report
 
-    def _after_node(self, nid: str, keys: GraphKeys) -> GraphKeys:
+    def _after_node(self, nid: str, values: dict[str, Any]) -> None:
         """Refresh the view nodes after ``nid`` ran. A component wired into a Map
         Layer's style input (directly or through Panels) now has a result, so the
         keys are computed again and the new layers sent to the worker."""
-        feeds_style = any(
-            not self.graph.carries(w) and origin_wire(self.graph, w).src == nid
-            for w in self.graph.wires
-        )
-        if feeds_style and not self.graph.nodes[nid].is_param:
-            new = compute_keys(self.graph, self.base_dir, self)
-            try:
-                for key, value in new.values.items():
-                    if key not in keys.values:
-                        self._send(p.PutValue(key, value))
-            except (_Stopped, _Crashed):
-                pass  # the next node's run finds the worker gone and recovers
-            keys = new
-        self.refresh_views(keys)
-        return keys
+        with self.lock:
+            node = self.graph.nodes.get(nid)
+            feeds_style = (
+                node is not None
+                and not node.is_param
+                and any(
+                    not self.graph.carries(w) and origin_wire(self.graph, w).src == nid
+                    for w in self.graph.wires
+                )
+            )
+            keys = self._current_keys(fresh=feeds_style)
+            new = {k: v for k, v in keys.values.items() if k not in values}
+            values.update(new)
+            self.refresh_views(keys)
+        try:
+            for key, value in new.items():
+                self._send(p.PutValue(key, value))
+        except (_Stopped, _Crashed):
+            pass  # the next node's run finds the worker gone and recovers
 
     def _recover(self) -> None:
         with self._lock:
             self._kill()
             self._start()
 
-    def _run_node(self, node: Node, keys: GraphKeys, report: RunReport, *, test: bool) -> bool:
-        """Run one node; ``False`` when the run must end (stopped)."""
-        nid = node.id
-        failed_parent = next(
-            (n for n in self.graph.parents(nid) if self.solver.states.get(n) in (ERROR, SKIPPED)),
-            None,
+    def _blocked(
+        self, snapshot: RunSnapshot, run: NodeRun, outcomes: dict[str, str]
+    ) -> tuple[str, str] | None:
+        """``(state, message)`` when ``run`` cannot start: a parent in this run failed,
+        or an input has no result. Decided from this run's outcomes (call under
+        ``lock``); view nodes, which the runner refreshes, by their state."""
+        if snapshot.mode == RUN_TEST:
+            return None
+
+        def state_of(n: str) -> str | None:
+            if n in outcomes:
+                return outcomes[n]
+            if n in snapshot.views:
+                return self.solver.states.get(n)
+            return DONE if n in snapshot.ready else None
+
+        failed = next(
+            (n for n in snapshot.guard.parents[run.id] if state_of(n) in (ERROR, SKIPPED)), None
         )
-        if failed_parent is not None and not test:
-            self._finish_error(nid, f"skipped: upstream {failed_parent} failed", SKIPPED, report)
-            return True
-        if not test:
-            for w in self.graph.wires_into(nid):
-                if self.solver.states.get(w.src) != DONE:
-                    self._finish_error(
-                        nid, f'input "{w.dst_port}": {w.src} has no result yet; run it first',
-                        ERROR, report,
-                    )  # fmt: skip
-                    return True
+        if failed is not None:
+            return SKIPPED, f"skipped: upstream {failed} failed"
+        for src, port in run.wires:
+            if state_of(src) != DONE:
+                return ERROR, f'input "{port}": {src} has no result yet; run it first'
+        return None
 
-        self.solver.states[nid] = RUNNING
-        self.logs[nid] = []
-        self.errors.pop(nid, None)
+    def _run_node(
+        self,
+        snapshot: RunSnapshot,
+        run: NodeRun,
+        values: dict[str, Any],
+        outcomes: dict[str, str],
+        report: RunReport,
+    ) -> bool:
+        """Run one node; ``False`` when the run must end (stopped)."""
+        nid = run.id
+        with self.lock:
+            if snapshot.guard.check(nid):
+                report.superseded.append(nid)
+                if nid in self.graph.nodes:
+                    self.logs[nid] = [SUPERSEDED_MSG]
+                self._emit("log", nid, line=SUPERSEDED_MSG)
+                return True
+            blocked = self._blocked(snapshot, run, outcomes)
+            if blocked is not None:
+                self._finish_error(run, blocked[1], blocked[0], outcomes, report)
+                return True
+            self.solver.states[nid] = RUNNING
+            self.logs[nid] = []
+            self.errors.pop(nid, None)
+            if run.is_param:
+                self._emit("started", nid)
+                self._finish_param(run, snapshot, outcomes, report)
+                return True
+            if run.parse_error is not None or run.source is None:
+                self._finish_error(run, str(run.parse_error), ERROR, outcomes, report)
+                return True
 
-        if node.is_param:
-            self._emit("started", nid)
-            self._finish_param(node, keys, report)
-            return True
-        if node.parse_error is not None or node.source is None:
-            self._finish_error(nid, str(node.parse_error), ERROR, report)
-            return True
-
-        inputs: dict[str, str | list[str]] = {}
-        list_keys: set[str] = set()
-        for name, upstream in keys.inputs[nid].items():
-            if node.inputs[name].access == "list":
-                inputs[name] = upstream
-                wires = self.graph.wires_into(nid, name)  # same order as ``upstream``
-                list_keys.update(
-                    k
-                    for k, w in zip(upstream, wires, strict=True)
-                    if self.graph.output_is_list(w.src, w.src_port)
-                )
-            else:
-                inputs[name] = upstream[0]
-        node_key = keys.nodes[nid]
-        assert node_key is not None
+        assert run.node_key is not None
         try:
-            output_types = self.graph.resolved_output_types(nid)
             self._send(
                 p.RunNode(
                     nid,
-                    node.source,
-                    inputs,
-                    node_key,
-                    output_types,
-                    frozenset(list_keys),
-                    self.graph.list_outputs(nid),
+                    run.source,
+                    run.inputs,
+                    run.node_key,
+                    run.output_types,
+                    run.list_keys,
+                    run.list_outputs,
                 )
             )
             while True:
@@ -455,55 +576,94 @@ class WorkerExecutor:
                 if isinstance(msg, p.Started):
                     self._emit("started", nid)
                 elif isinstance(msg, p.Log):
-                    self.logs[nid].append(msg.line)
+                    with self.lock:
+                        if nid in self.graph.nodes:
+                            self.logs.setdefault(nid, []).append(msg.line)
                     self._emit("log", nid, line=msg.line)
                 elif isinstance(msg, p.Done):
-                    self.summaries[nid] = {port: o["summary"] for port, o in msg.outputs.items()}
-                    self.views[nid] = {port: o["view"] for port, o in msg.outputs.items()}
-                    self.solver.states[nid] = DONE
-                    self._done_ports[nid] = dict(keys.ports[nid])
-                    (report.cached if msg.cached else report.ran).append(nid)
-                    self._emit(
-                        "done",
-                        nid,
-                        outputs=self.summaries[nid],
-                        views=self.views[nid],
-                        cached=msg.cached,
-                    )
+                    self._finish_done(run, msg, outcomes, report)
                     return True
                 elif isinstance(msg, p.Error):
-                    self._finish_error(nid, msg.traceback, ERROR, report)
+                    self._finish_error(run, msg.traceback, ERROR, outcomes, report, check=True)
                     return True
         except _Stopped:
-            self._finish_error(nid, STOPPED, ERROR, report)
+            self._finish_error(run, STOPPED, ERROR, outcomes, report)
             self._recover()
             return False
         except _Crashed:
             code = self._proc.exitcode if self._proc is not None else None
-            self._finish_error(
-                nid, f"the worker process stopped unexpectedly (exit code {code})", ERROR, report
-            )
+            message = f"the worker process stopped unexpectedly (exit code {code})"
+            self._finish_error(run, message, ERROR, outcomes, report, check=True)
             self._recover()
             self._ensure_ready()
             # The new worker needs the parameter values again.
-            for key, value in keys.values.items():
+            for key, value in values.items():
                 self._send(p.PutValue(key, value))
             return True
 
-    def _finish_param(self, node: Node, keys: GraphKeys, report: RunReport) -> None:
-        nid = node.id
-        if node.component in VALUE_PARAMS:
-            value = param_output(node)
+    def _is_current(self, run: NodeRun) -> bool:
+        """The node still has the key it was run with (call under ``lock``)."""
+        if run.id not in self.graph.nodes:
+            return False
+        guard = self._guard
+        if guard is None or not guard.edited:
+            return True
+        return self._current_keys().nodes.get(run.id) == run.node_key
+
+    def _finish_done(
+        self, run: NodeRun, msg: p.Done, outcomes: dict[str, str], report: RunReport
+    ) -> None:
+        """A component's result (change 05, section 3): ``done`` only when its key is
+        still the one it ran with; otherwise it stays out of date (the result stays
+        cached under its key) and a deleted node is forgotten."""
+        nid = run.id
+        summaries = {port: o["summary"] for port, o in msg.outputs.items()}
+        views_ = {port: o["view"] for port, o in msg.outputs.items()}
+        with self.lock:
+            exists = nid in self.graph.nodes
+            current = self._is_current(run)
+            if exists:
+                self.summaries[nid], self.views[nid] = summaries, views_
+                if current:
+                    self.solver.states[nid] = DONE
+                    self._done_ports[nid] = dict(run.ports)
+                else:
+                    self.solver.states[nid] = OUT_OF_DATE
+                    self._done_ports.pop(nid, None)
+                    self._path_changed(run)
+            outcomes[nid] = DONE
+            (report.cached if msg.cached else report.ran).append(nid)
+            extra = {} if current else {"stale": True}
+            self._emit("done", nid, outputs=summaries, views=views_, cached=msg.cached, **extra)
+
+    def _path_changed(self, run: NodeRun) -> None:
+        """A file writer whose ``file: write`` path changed while it ran wrote the old
+        path: say so in its Output (call under ``lock``)."""
+        if not run.write_paths:
+            return
+        now = write_paths(self.graph, run.id, self._current_keys())
+        for name, old in run.write_paths.items():
+            if old is not None and now.get(name) != old:
+                line = f"writing {old} — path changed during the run"
+                self.logs.setdefault(run.id, []).append(line)
+                self._emit("log", run.id, line=line)
+
+    def _finish_param(
+        self, run: NodeRun, snapshot: RunSnapshot, outcomes: dict[str, str], report: RunReport
+    ) -> None:
+        """A Params node, from the snapshot (call under ``lock``)."""
+        nid = run.id
+        if run.component in VALUE_PARAMS:
+            value = snapshot.keys.values[run.ports["value"]]
             summary = types.describe(value)
             self.summaries[nid] = {"value": summary}
             self.views[nid] = {"value": views.safe_view(value, summary)}
-        elif node.component == PARAM_MAP:
+        elif run.component == PARAM_MAP:
             self.summaries[nid] = {}
             self.views[nid] = {}
         else:
-            assert node.component == PARAM_PANEL
-            wires = self.graph.wires_into(nid, "data")
-            src, port = (wires[0].src, wires[0].src_port) if wires else ("", "")
+            assert run.component == PARAM_PANEL
+            src, port = run.panel_src or ("", "")
             upstream = self.summaries.get(src, {}).get(port)
             if upstream is None:
                 upstream = types.describe(None)
@@ -513,15 +673,91 @@ class WorkerExecutor:
             self.summaries[nid] = {"data": upstream}
             self.views[nid] = {"data": view}
         self.solver.states[nid] = DONE
-        self._done_ports[nid] = dict(keys.ports[nid])
+        self._done_ports[nid] = dict(run.ports)
+        outcomes[nid] = DONE
         report.ran.append(nid)
         self._emit("done", nid, outputs=self.summaries[nid], views=self.views[nid], cached=False)
 
-    def _finish_error(self, nid: str, message: str, state: str, report: RunReport) -> None:
-        self.solver.states[nid] = state
-        self.errors[nid] = message
-        self.summaries.pop(nid, None)
-        self.views.pop(nid, None)
-        self._done_ports.pop(nid, None)
-        (report.skipped if state == SKIPPED else report.failed).append(nid)
-        self._emit("skipped" if state == SKIPPED else "error", nid, traceback=message)
+    def _finish_error(
+        self,
+        run: NodeRun,
+        message: str,
+        state: str,
+        outcomes: dict[str, str],
+        report: RunReport,
+        *,
+        check: bool = False,
+    ) -> None:
+        """``error`` or ``skipped``. With ``check`` (a component's own error), a node
+        whose key changed meanwhile stays out of date instead."""
+        nid = run.id
+        with self.lock:
+            if nid in self.graph.nodes:
+                stale = check and not self._is_current(run)
+                self.solver.states[nid] = OUT_OF_DATE if stale else state
+                self.errors[nid] = message
+                for store in (self.summaries, self.views, self._done_ports):
+                    store.pop(nid, None)
+            outcomes[nid] = state
+            (report.skipped if state == SKIPPED else report.failed).append(nid)
+            self._emit("skipped" if state == SKIPPED else "error", nid, traceback=message)
+
+
+@dataclass
+class NodeRun:
+    """One plan node as the run's snapshot holds it (change 05, section 3)."""
+
+    id: str
+    component: str
+    is_param: bool
+    source: str | None
+    parse_error: str | None
+    node_key: str | None
+    ports: dict[str, str]
+    inputs: dict[str, str | list[str]]
+    list_keys: frozenset[str]
+    output_types: dict[str, str]
+    list_outputs: frozenset[str]
+    wires: list[tuple[str, str]]
+    """``(source node, input port)`` of each wire into the node."""
+    panel_src: tuple[str, str] | None
+    """A Panel's upstream ``(node, port)``."""
+    write_paths: dict[str, str | None]
+    """The path each ``file: write`` input gives (``None``: not known in advance)."""
+
+
+@dataclass
+class RunSnapshot:
+    """What a run works on, taken under the lock when it starts."""
+
+    mode: str
+    plan: list[str]
+    keys: GraphKeys
+    nodes: dict[str, NodeRun]
+    ready: set[str]
+    """Nodes ``done`` when the run started."""
+    views: set[str]
+    """View nodes (never run; their state follows their sources)."""
+    guard: RunGuard
+
+
+def write_paths(graph: Graph, node_id: str, keys: GraphKeys) -> dict[str, str | None]:
+    """The path each ``file: write`` input of a component gives: the setting of the
+    same name, or the value wired into it (a Text, also through Panels); ``None``
+    when another component computes it."""
+    node = graph.nodes[node_id]
+    if node.is_param or node.spec is None:
+        return {}
+    out: dict[str, str | None] = {}
+    for name, port in node.spec.inputs.items():
+        if port.file != "write":
+            continue
+        wires = graph.wires_into(node_id, name)
+        if wires:
+            key = keys.ports.get(wires[0].src, {}).get(wires[0].src_port)
+            value = keys.values.get(key) if key is not None else None
+        else:
+            setting = node.spec.settings.get(name)
+            value = setting.value if setting is not None else None
+        out[name] = str(value) if value is not None else None
+    return out

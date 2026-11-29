@@ -8,27 +8,27 @@ step 3 (view nodes). Part of release 0.1.0.
 
 ## Step 1: Runs on a snapshot, edits during a run
 
-- [ ] `WorkerExecutor.run` takes a snapshot under the session lock (plan
+- [x] `WorkerExecutor.run` takes a snapshot under the session lock (plan
       ids, sources, kinds, input keys, node keys, Params values); the runner
       thread never reads live code or live states; skip decisions use
       outcomes within this run
-- [ ] Superseded set per run: every edit (and delete) during a run adds the
+- [x] Superseded set per run: every edit (and delete) during a run adds the
       nodes it marks out of date; the runner checks it under the lock before
       each node and skips that node and its snapshot downstream with
       "skipped: changed during the run" (`report.superseded`)
-- [ ] File writers: "writing <old path> — path changed during the run" when
+- [x] File writers: "writing <old path> — path changed during the run" when
       a running node's `file: write` path changes
-- [ ] Result handling under the lock: `done` only when the node's current
+- [x] Result handling under the lock: `done` only when the node's current
       key equals its run key, otherwise it stays `out_of_date` (`done` event
       with `stale: true`); a deleted node's result is discarded; a running
       node keeps showing `running` until its result
-- [ ] `Session`: result-changing edits, undo/redo and recover no longer call
+- [x] `Session`: result-changing edits, undo/redo and recover no longer call
       `_check_idle`; still `409` only for Run/Test, open, Clear cache, Save
       as into another folder, with "A run is active: stop it or wait for it
       to finish"; Save into the same folder allowed
-- [ ] The same in the in-process executor (`core/executor.py`), which has no
+- [x] The same in the in-process executor (`core/executor.py`), which has no
       threads but shares the plan code
-- [ ] SPEC 9 `409` paragraph rewritten
+- [x] SPEC 9 `409` paragraph rewritten
 
 **Done when** (pytest):
 - during a run on a test component that sleeps 0.5 s, a setting change

@@ -3,9 +3,9 @@
 import pytest
 
 from geoknit.core.component import DictLibrary
-from geoknit.core.executor import InProcessExecutor
+from geoknit.core.executor import SUPERSEDED_MSG, Event, InProcessExecutor
 from geoknit.core.graph import INLINE, PARAM_PANEL, PARAM_SLIDER, PARAM_TEXT, Graph, GraphError
-from geoknit.core.solver import DONE, NEVER_RUN, OUT_OF_DATE, Solver
+from geoknit.core.solver import DONE, NEVER_RUN, OUT_OF_DATE, RUNNING, Solver
 from tests.core.sources import LENGTH, MAKE_RASTER, REPEAT, TO_NUMBER
 
 
@@ -163,3 +163,34 @@ def test_code_change_drops_wires_to_removed_ports() -> None:
     g.set_source(length, "broken")  # parse error keeps the last good ports
     assert g.nodes[length].parse_error is not None
     assert "text" in g.nodes[length].inputs
+
+
+def test_invalidate_leaves_a_running_node_running() -> None:
+    g = Graph()
+    a = g.add_component(INLINE, source=REPEAT).id
+    s = Solver(g)
+    s.states[a] = RUNNING
+    s.invalidate({a})
+    assert s.states[a] == RUNNING  # the key check at its result decides (change 05)
+
+
+def test_in_process_run_skips_nodes_an_edit_supersedes() -> None:
+    g = Graph()
+    t = _text(g, "ab")
+    a = g.add_component(INLINE, source=REPEAT).id
+    b = g.add_component(INLINE, source=REPEAT).id
+    g.add_wire(t, "value", a, "text")
+    g.add_wire(a, "repeated", b, "text")
+
+    def edit_on_done(e: Event) -> None:
+        if e.kind == "done" and e.node_id == t:  # an edit while the run is going on
+            g.set_setting(a, "times", 3)
+
+    ex = InProcessExecutor(g, on_event=edit_on_done)
+    report = ex.run()
+    assert report.ran == [t] and report.superseded == [a, b] and report.ok
+    assert ex.logs[a] == ex.logs[b] == [SUPERSEDED_MSG]
+    assert ex.solver.states[a] == ex.solver.states[b] == NEVER_RUN
+    ex.on_event = None
+    report = ex.run()
+    assert report.ran == [a, b] and ex.results[a]["repeated"] == "ab-ab-ab"

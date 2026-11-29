@@ -58,14 +58,14 @@ from geoknit.core.workflow import (
     is_modified,
     node_from_dict,
 )
-from geoknit.runtime.client import WorkerExecutor
+from geoknit.runtime.client import RunSnapshot, WorkerExecutor
 from geoknit.server import tables, tiles
 from geoknit.server.editor import EditorError, ExternalEditors, slugify
 from geoknit.server.events import Broadcaster
 from geoknit.server.user_settings import UserSettings
 
 UNTRUSTED = "This workflow contains Python code. Trust and allow running?"
-RUNNING_MSG = "stop the run first"
+RUNNING_MSG = "A run is active: stop it or wait for it to finish"
 HISTORY_LIMIT = 200
 """Undo steps kept per workflow."""
 
@@ -133,6 +133,7 @@ def report_dict(report: RunReport) -> dict[str, Any]:
         "cached": report.cached,
         "failed": report.failed,
         "skipped": report.skipped,
+        "superseded": report.superseded,
         "ok": report.ok,
     }
 
@@ -223,7 +224,7 @@ class Session:
 
     def start(self) -> None:
         self._executor = WorkerExecutor(
-            self.graph, self.solver, base_dir=self.base_dir, on_event=self._on_event
+            self.graph, self.solver, base_dir=self.base_dir, on_event=self._on_event, lock=self.lock
         )
         if self._initial is not None:
             self.open(str(self._initial))
@@ -255,11 +256,12 @@ class Session:
         self.events.publish({"type": e.kind, "node": e.node_id, **e.data})
 
     def states_message(self) -> dict[str, Any]:
-        return {
-            "type": "states",
-            "states": dict(self.solver.states),
-            "out_of_date": self.solver.out_of_date_count,
-        }
+        with self.lock:
+            return {
+                "type": "states",
+                "states": dict(self.solver.states),
+                "out_of_date": self.solver.out_of_date_count,
+            }
 
     def _publish_states(self) -> None:
         self._refresh_views()
@@ -296,6 +298,8 @@ class Session:
             raise Forbidden(UNTRUSTED)
 
     def _check_idle(self) -> None:
+        """Refuse what a run cannot share: a second run, opening, Clear cache, Save
+        as into another folder. Edits apply at once during a run (change 05, 3)."""
         if self._running:
             raise Conflict(RUNNING_MSG)
 
@@ -343,7 +347,6 @@ class Session:
     def _step(self, source: list[dict[str, Any]], target: list[dict[str, Any]]) -> None:
         with self.lock:
             self._check_trusted()
-            self._check_idle()
             if not source:
                 return
             doc = source.pop()
@@ -424,7 +427,6 @@ class Session:
                 self.autosave_path(self.workflow_path).unlink(missing_ok=True)
                 self.recovery = False
                 return
-            self._check_idle()
             data = self._read_autosave()
             if data is None:
                 self.recovery = False
@@ -578,18 +580,19 @@ class Session:
         """State, log, error, and per port: the summary, the Panel view and the
         port key (for ``GET /api/table/{key}``); ``disk_cache`` says whether later
         table pages can be read (change 01, section 11)."""
-        self._node(node_id)
-        ex = self.executor
-        summaries = dict(ex.summaries.get(node_id, {}))
-        return {
-            "state": self.solver.states.get(node_id),
-            "log": list(ex.logs.get(node_id, [])),
-            "error": ex.errors.get(node_id),
-            "outputs": summaries,
-            "views": dict(ex.views.get(node_id, {})),
-            "keys": {port: ex.done_port_key(node_id, port) for port in summaries},
-            "disk_cache": ex.cache_dir is not None,
-        }
+        with self.lock:  # a run writes these from its thread
+            self._node(node_id)
+            ex = self.executor
+            summaries = dict(ex.summaries.get(node_id, {}))
+            return {
+                "state": self.solver.states.get(node_id),
+                "log": list(ex.logs.get(node_id, [])),
+                "error": ex.errors.get(node_id),
+                "outputs": summaries,
+                "views": dict(ex.views.get(node_id, {})),
+                "keys": {port: ex.done_port_key(node_id, port) for port in summaries},
+                "disk_cache": ex.cache_dir is not None,
+            }
 
     def table_page(self, key: str, offset: int, limit: int) -> dict[str, Any]:
         """A page of a cached Table or Vector (``GET /api/table/{key}``)."""
@@ -604,7 +607,6 @@ class Session:
     ) -> dict[str, Any]:
         with self.lock:
             self._check_trusted()
-            self._check_idle()
             if source is not None and component != INLINE:
                 raise BadRequest('"source" is only for inline components')
             with self._edit():
@@ -621,8 +623,6 @@ class Session:
             self._check_trusted()
             node = self._node(node_id)
             affects_results = set(changes) - {"position", "display", "size", "map"}
-            if affects_results:
-                self._check_idle()
             with self._edit():
                 self._apply_patch(node, changes)
             if affects_results:
@@ -695,7 +695,6 @@ class Session:
     def remove_node(self, node_id: str) -> None:
         with self.lock:
             self._check_trusted()
-            self._check_idle()
             self._node(node_id)
             with self._edit():
                 self.graph.remove_node(node_id)
@@ -704,7 +703,6 @@ class Session:
     def add_wire(self, src: str, src_port: str, dst: str, dst_port: str) -> None:
         with self.lock:
             self._check_trusted()
-            self._check_idle()
             self._node(src)
             self._node(dst)
             with self._edit():
@@ -714,7 +712,6 @@ class Session:
     def remove_wire(self, src: str, src_port: str, dst: str, dst_port: str) -> None:
         with self.lock:
             self._check_trusted()
-            self._check_idle()
             with self._edit():
                 self.graph.remove_wire(src, src_port, dst, dst_port)
             self._publish_states()
@@ -725,7 +722,6 @@ class Session:
         node_ids, wire_list = list(nodes), list(wires)
         with self.lock:
             self._check_trusted()
-            self._check_idle()
             for nid in node_ids:
                 self._node(nid)
             with self._edit():
@@ -758,7 +754,6 @@ class Session:
         dx, dy = list(offset)
         with self.lock:
             self._check_trusted()
-            self._check_idle()
             ids: dict[str, str] = {}
             with self._edit():
                 for raw in nodes:
@@ -835,21 +830,23 @@ class Session:
             self._check_idle()
             if node_id is not None:
                 self._node(node_id)
-            plan = self.solver.plan(mode, node_id)
+            self.solver.plan(mode, node_id)  # a bad mode or node answers 400 here
             tiles.release_files()  # Windows: the run may replace or evict files the map has open
+            # The run works on a snapshot taken now, under the lock (change 05, 3).
+            snapshot = self.executor.prepare(mode, node_id)
             self._running = True
             self._publish_worker()
             self._thread = threading.Thread(
-                target=self._run, args=(mode, node_id), name="geoknit-run", daemon=True
+                target=self._run, args=(snapshot,), name="geoknit-run", daemon=True
             )
             self._thread.start()
-            return plan
+            return list(snapshot.plan)
 
-    def _run(self, mode: str, node_id: str | None) -> None:
+    def _run(self, snapshot: RunSnapshot) -> None:
         report: RunReport | None = None
         message: str | None = None
         try:
-            report = self.executor.run(mode, node_id)
+            report = self.executor.run(snapshot.mode, snapshot=snapshot)
         except Exception as exc:  # noqa: BLE001  (reported to the browser, never lost)
             message = f"{type(exc).__name__}: {exc}"
         finally:

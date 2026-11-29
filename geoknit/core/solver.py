@@ -41,13 +41,17 @@ class Solver:
         self.invalidate(changed)
 
     def invalidate(self, node_ids: set[str]) -> set[str]:
-        """Mark ``node_ids`` and everything downstream out of date; return them."""
+        """Mark ``node_ids`` and everything downstream out of date; return them.
+
+        A ``running`` node keeps its state: an edit during a run does not change
+        it, the key check at its result decides (change 05, section 3)."""
         affected = set(node_ids)
         for n in node_ids:
             if n in self.graph.nodes:
                 affected |= self.downstream(n)
         for n in affected:
-            if n in self.states and self.states[n] != NEVER_RUN and not self._is_view(n):
+            state = self.states.get(n)
+            if state is not None and state not in (NEVER_RUN, RUNNING) and not self._is_view(n):
                 self.states[n] = OUT_OF_DATE
         self.refresh_views()
         return affected

@@ -166,8 +166,11 @@ def test_stop_a_sleeping_node_then_run_again(client: TestClient) -> None:
             msg = ws.receive_json()
             if msg["type"] == "log" and msg["node"] == sleepy:
                 break
-        assert client.post("/api/run", json={}).status_code == 409
-        assert client.patch(f"/api/nodes/{text}", json={"value": "x"}).status_code == 409
+        r = client.post("/api/run", json={})
+        assert r.status_code == 409
+        assert r.json()["detail"] == "A run is active: stop it or wait for it to finish"
+        # edits apply at once during a run (change 05, section 3)
+        assert client.patch(f"/api/nodes/{text}", json={"value": "x"}).status_code == 200
         assert client.patch(f"/api/nodes/{text}", json={"position": [1, 1]}).status_code == 200
         assert client.post("/api/stop").status_code == 200
         collect_until_finished(ws)

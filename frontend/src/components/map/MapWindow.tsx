@@ -81,12 +81,17 @@ function Window({ view }: { view: NodeView }) {
     return () => {
       live = false;
     };
-  }, [id, runCount, wired, mapVersion]);
+  }, [id, runCount, wired, mapVersion, view.enabled]);
 
   const saved = useMemo(() => view.map?.styles ?? {}, [view.map]);
   const basemap: Basemap = view.map?.basemap ?? "auto";
   const theme = useTheme();
-  const layers = data?.layers ?? [];
+  // a disabled Map Viewer draws no layers (change 05, section 5)
+  const viewerDisabled = data?.disabled === true || view.enabled === false;
+  const layers = useMemo(
+    () => (viewerDisabled ? [] : (data?.layers ?? [])),
+    [viewerDisabled, data?.layers],
+  );
 
   // statistics for bands other than the defaults, fetched when chosen
   useEffect(() => {
@@ -195,7 +200,14 @@ function Window({ view }: { view: NodeView }) {
             </p>
           )}
           {error && <p className="gk-map-error">{error}</p>}
-          {data && !layers.length && <p className="gk-map-note">{strings.noLayers}</p>}
+          {viewerDisabled && (
+            <p className="gk-map-note" data-testid="map-disabled">
+              {strings.mapDisabled}
+            </p>
+          )}
+          {data && !viewerDisabled && !layers.length && (
+            <p className="gk-map-note">{strings.noLayers}</p>
+          )}
           <ul className="gk-map-layers">
             {layers.map((l) => (
               <LayerItem
@@ -236,15 +248,17 @@ interface LayerItemProps {
 
 export function LayerItem({ layer, style, stats, colormaps, customised, onChange }: LayerItemProps) {
   const ready = layer.status === "ready";
+  const disabled = layer.status === "disabled" || layer.disabled === true;
   const from = layer.from_layer ?? null;
   const locked = (field: keyof LayerStyle) => isLocked(layer, field);
   const byField = isColormap(style.colormap) && !!style.field;
   const lockedTitle = from ? strings.fromMapLayer(layer.title) : undefined;
   return (
     <li
-      className="gk-map-layer"
+      className={`gk-map-layer${disabled ? " gk-map-layer--disabled" : ""}`}
       data-testid={`layer-${layer.id}`}
       data-status={layer.status}
+      data-disabled={disabled ? "true" : undefined}
       data-from-layer={from ?? undefined}
     >
       <div className="gk-map-layer-head">
@@ -284,7 +298,13 @@ export function LayerItem({ layer, style, stats, colormaps, customised, onChange
           </button>
         </p>
       )}
-      {!ready && layer.message && <p className="gk-map-note">{layer.message}</p>}
+      {disabled ? (
+        <p className="gk-map-note" data-testid={`layer-disabled-${layer.id}`}>
+          {strings.layerSourceDisabled}
+        </p>
+      ) : (
+        !ready && layer.message && <p className="gk-map-note">{layer.message}</p>
+      )}
       {ready && layer.raster && (
         <RasterControls
           layer={layer}

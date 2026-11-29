@@ -11,7 +11,7 @@ from __future__ import annotations
 import multiprocessing
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from pathlib import Path
@@ -390,6 +390,7 @@ class WorkerExecutor:
                 ready={n for n, state in self.solver.states.items() if state == DONE},
                 views={n for n, v in self.graph.nodes.items() if v.is_view},
                 guard=RunGuard(plan, snapshot_parents(self.graph, plan)),
+                disabled=self.solver.disabled_order(),
             )
             self.refresh_views(keys)
             self._guard = snapshot.guard
@@ -448,7 +449,7 @@ class WorkerExecutor:
         """Run a plan on its snapshot (``prepare``; taken here without one)."""
         if snapshot is None:
             snapshot = self.prepare(mode, node_id)
-        report = RunReport()
+        report = RunReport(disabled=list(snapshot.disabled))
         values = dict(snapshot.keys.values)
         outcomes: dict[str, str] = {}
         with self._lock:
@@ -623,7 +624,8 @@ class WorkerExecutor:
         views_ = {port: o["view"] for port, o in msg.outputs.items()}
         with self.lock:
             exists = nid in self.graph.nodes
-            current = self._is_current(run)
+            # disabled during the run (it or a node upstream): it keeps that state
+            current = self._is_current(run) and nid not in self.solver.off
             if exists:
                 self.summaries[nid], self.views[nid] = summaries, views_
                 if current:
@@ -741,6 +743,8 @@ class RunSnapshot:
     views: set[str]
     """View nodes (never run; their state follows their sources)."""
     guard: RunGuard
+    disabled: list[str] = field(default_factory=list)
+    """Disabled nodes and the nodes skipped because of them (``RunReport.disabled``)."""
 
 
 def write_paths(graph: Graph, node_id: str, keys: GraphKeys) -> dict[str, str | None]:

@@ -24,6 +24,7 @@ function view(id: string, extra: Partial<NodeView> = {}): NodeView {
     state: "done",
     position: [0, 0],
     display: "text",
+    enabled: true,
     inputs: [],
     outputs: [],
     ...extra,

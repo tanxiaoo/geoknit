@@ -4,7 +4,7 @@ import { useCategoryColour, useStore } from "../../store";
 import { strings } from "../../strings";
 import { needsRun, portTypes } from "../../types";
 import { Port } from "./Port";
-import type { GkNode } from "./kinds";
+import { disabledClass, type GkNode } from "./kinds";
 
 /** Map Viewer: one `layers` input (Raster, Vector or Layer, change 03) taking any number of
  * wires; double-click opens the map. */
@@ -16,10 +16,11 @@ export function MapNode({ id, data, selected }: NodeProps<GkNode>) {
   const input = view.inputs.find((p) => p.name === "layers");
   return (
     <div
-      className={`gk-node gk-comp gk-map-node gk-state-${state}${selected ? " gk-selected" : ""}`}
+      className={`gk-node gk-comp gk-map-node gk-state-${state}${disabledClass(view)}${selected ? " gk-selected" : ""}`}
       data-testid={`node-${id}`}
       data-state={state}
-      title={strings.mapOpenHint}
+      data-disabled={view.enabled === false ? "true" : undefined}
+      title={view.enabled === false ? strings.disabledHint : strings.mapOpenHint}
     >
       {needsRun(state) && count > 0 && <span className="gk-dot" />}
       <div className="gk-col gk-inputs">

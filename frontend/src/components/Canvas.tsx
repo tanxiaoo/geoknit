@@ -18,6 +18,7 @@ import { store, useStore } from "../store";
 import { strings } from "../strings";
 import {
   carriesList,
+  enableToggle,
   needsRun,
   PARAM_PANEL,
   PARAM_TEXT,
@@ -122,6 +123,7 @@ function toEdges(graph: GraphView, previous: GkEdge[]): GkEdge[] {
         colour: PORT_COLOURS[portTypes(graph, w.from[0], "out", w.from[1])[0]],
         list: portList(graph, w.from[0], "out", w.from[1]),
         faded: needsRun(graph.nodes[w.to[0]]?.state),
+        disabled: graph.nodes[w.from[0]]?.enabled === false,
       },
     };
   });
@@ -132,6 +134,36 @@ function edgeWire(e: GkEdge): { from: [string, string]; to: [string, string] } {
     from: [e.source, portName(e.sourceHandle)],
     to: [e.target, portName(e.targetHandle)],
   };
+}
+
+/** The right-click "Disable (Ctrl+E)" / "Enable (Ctrl+E)" item: what Ctrl+E would do to
+ * the right-clicked node (or the selection it is in); greyed for Params nodes. */
+export function EnableItem({
+  graph,
+  targets,
+  onDone,
+}: {
+  graph: GraphView | null;
+  targets: string[];
+  onDone: () => void;
+}) {
+  const views = targets.map((id) => graph?.nodes[id]).filter((v) => v !== undefined);
+  const change = enableToggle(views);
+  const label = change && change.enabled ? strings.enableNode : strings.disableNode;
+  return (
+    <button
+      disabled={!change}
+      title={change ? undefined : strings.cannotDisable}
+      onClick={() => {
+        onDone();
+        if (change) void store.setEnabled(change.nodes, change.enabled);
+      }}
+      data-testid="menu-enable"
+      data-enable={change ? String(change.enabled) : undefined}
+    >
+      {strings.shortcut(label, "Ctrl+E")}
+    </button>
+  );
 }
 
 interface Search {
@@ -190,7 +222,7 @@ export function Canvas() {
     [],
   );
 
-  // ── keyboard (SPEC 8): Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+G, Ctrl+S ──
+  // ── keyboard (SPEC 8): Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+G, Ctrl+E, Ctrl+S ──
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
@@ -211,6 +243,7 @@ export function Canvas() {
       else if (key === "c") store.copy(selected);
       else if (key === "v") void store.paste(pointer.current ?? undefined);
       else if (key === "g") void store.group(selected);
+      else if (key === "e") void store.toggleEnabled(selected);
       else return;
       e.preventDefault();
     };
@@ -443,6 +476,11 @@ export function Canvas() {
                 <button onClick={() => runToHere(menu.nodeId!)} data-testid="menu-run-to-here">
                   {strings.runToHere}
                 </button>
+                <EnableItem
+                  graph={graph}
+                  targets={menuTargets(menu.nodeId!)}
+                  onDone={() => setMenu(null)}
+                />
                 <button
                   onClick={() => {
                     setMenu(null);

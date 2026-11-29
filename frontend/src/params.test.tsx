@@ -33,6 +33,7 @@ function view(component: string, extra: Partial<NodeView> = {}): NodeView {
     state: "never_run",
     position: [0, 0],
     display: "default",
+    enabled: true,
     inputs: [],
     outputs: [{ name: "value", type, types: [type], access: "item" }],
     ...extra,

@@ -4,7 +4,7 @@ import { store, useCategoryColour, useStore } from "../../store";
 import { strings } from "../../strings";
 import { carriesList, needsRun, portTypes } from "../../types";
 import { Port } from "./Port";
-import type { GkNode } from "./kinds";
+import { disabledClass, type GkNode } from "./kinds";
 
 /** Map Layer: data and style inputs, a Display strip, the `layer` output; double-click opens
  * its style window (change 03, section 3). A view node: it never runs. */
@@ -18,10 +18,17 @@ export function LayerNode({ id, data, selected }: NodeProps<GkNode>) {
   const name = view.layer?.value?.name;
   return (
     <div
-      className={`gk-node gk-comp gk-layer-node gk-state-${state}${selected ? " gk-selected" : ""}`}
+      className={`gk-node gk-comp gk-layer-node gk-state-${state}${disabledClass(view)}${selected ? " gk-selected" : ""}`}
       data-testid={`node-${id}`}
       data-state={state}
-      title={name ? `${name}\n${strings.layerHint}` : strings.layerHint}
+      data-disabled={view.enabled === false ? "true" : undefined}
+      title={
+        view.enabled === false
+          ? strings.disabledHint
+          : name
+            ? `${name}\n${strings.layerHint}`
+            : strings.layerHint
+      }
       onDoubleClick={(e) => {
         e.stopPropagation();
         store.openLayer(id);

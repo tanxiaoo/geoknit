@@ -26,7 +26,7 @@ import type {
 } from "./apiTypes";
 import { strings } from "./strings";
 import { applyThemeSetting, pageThemeSetting, type ThemeSetting } from "./theme";
-import { categoryColour } from "./types";
+import { categoryColour, enableToggle } from "./types";
 
 export interface Toast {
   id: number;
@@ -632,6 +632,19 @@ export class Store {
 
   async redo(): Promise<void> {
     if (this.state.graph?.can_redo) await this.mutate(() => this.api.redo());
+  }
+
+  /** Enable or disable nodes (one undo step, change 05). */
+  async setEnabled(ids: string[], enabled: boolean): Promise<void> {
+    if (ids.length) await this.mutate(() => this.api.enable(ids, enabled));
+  }
+
+  /** Ctrl+E: Params nodes are left out; any enabled → all disabled, else all enabled. */
+  async toggleEnabled(ids: string[]): Promise<void> {
+    const g = this.state.graph;
+    if (!g) return;
+    const change = enableToggle(ids.map((id) => g.nodes[id]).filter((v) => v !== undefined));
+    if (change) await this.setEnabled(change.nodes, change.enabled);
   }
 
   // ── clipboard and groups ──

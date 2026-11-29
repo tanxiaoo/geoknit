@@ -464,6 +464,18 @@ button:disabled {
 .gk-state-skipped {
   opacity: 0.6;
 }
+/* a map layer whose source is disabled (change 05) */
+.gk-map-layer--disabled {
+  opacity: var(--gk-disabled-opacity);
+}
+/* a disabled node (change 05): greyed, its strip desaturated */
+.gk-node.gk-node--disabled {
+  opacity: var(--gk-disabled-opacity);
+  border-style: dashed;
+}
+.gk-node--disabled .gk-strip {
+  filter: grayscale(1);
+}
 .gk-state-error {
   border-color: var(--gk-error);
   box-shadow: 0 0 0 2px var(--gk-error-ring);

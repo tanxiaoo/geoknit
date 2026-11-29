@@ -74,20 +74,20 @@ step 3 (view nodes). Part of release 0.1.0.
 
 ## Step 3: Enable / Disable
 
-- [ ] `Node.enabled`, `"enabled": false` in the workflow (omitted when
+- [x] `Node.enabled`, `"enabled": false` in the workflow (omitted when
       enabled), `_NODE_KEYS`, `apply_dict`
-- [ ] Solver: `disabled` state; downstream `skipped` at once with the
+- [x] Solver: `disabled` state; downstream `skipped` at once with the
       message; excluded from plans and the banner; enabling makes them out
       of date (cache key unchanged)
-- [ ] `PATCH /api/nodes/{id}` `enabled`, `POST /api/enable` (one undo step);
+- [x] `PATCH /api/nodes/{id}` `enabled`, `POST /api/enable` (one undo step);
       Params nodes refused
-- [ ] Map Viewer: affected layer greyed with "source disabled"; disabled Map
+- [x] Map Viewer: affected layer greyed with "source disabled"; disabled Map
       Layer / Map Viewer
-- [ ] `geoknit run`: disabled nodes not run, Panels print the skip message,
+- [x] `geoknit run`: disabled nodes not run, Panels print the skip message,
       "N skipped (disabled upstream)", `RunReport.disabled`, exit code 0 when
       those are the only skips
-- [ ] Export: disabled node and downstream as comments, one warning each
-- [ ] Canvas: greyed node and wires; Ctrl+E; "Disable (Ctrl+E)" in the
+- [x] Export: disabled node and downstream as comments, one warning each
+- [x] Canvas: greyed node and wires; Ctrl+E; "Disable (Ctrl+E)" in the
       right-click menu
 
 **Done when:**

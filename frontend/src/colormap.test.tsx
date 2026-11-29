@@ -171,6 +171,7 @@ function open(value: ColormapJson) {
     state: "never_run",
     position: [0, 0],
     display: "default",
+    enabled: true,
     inputs: [],
     outputs: [{ name: "value", type: "Colormap", types: ["Colormap"], access: "item" }],
     value,

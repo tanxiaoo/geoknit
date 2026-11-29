@@ -31,6 +31,7 @@ from geoknit.core.component import ComponentParseError, parse_component
 from geoknit.core.executor import Event, RunReport
 from geoknit.core.export import ExportError, export_script
 from geoknit.core.graph import (
+    DISABLE_PARAMS_MSG,
     INLINE,
     PARAM_COLOR,
     PARAM_COLORMAP,
@@ -66,6 +67,8 @@ from geoknit.server.user_settings import UserSettings
 
 UNTRUSTED = "This workflow contains Python code. Trust and allow running?"
 RUNNING_MSG = "A run is active: stop it or wait for it to finish"
+DISABLED_LAYER_MSG = "source disabled"
+"""A Map Viewer layer whose source is disabled (change 05, section 5)."""
 HISTORY_LIMIT = 200
 """Undo steps kept per workflow."""
 AUTO, MANUAL = "auto", "manual"
@@ -141,6 +144,7 @@ def report_dict(report: RunReport) -> dict[str, Any]:
         "failed": report.failed,
         "skipped": report.skipped,
         "superseded": report.superseded,
+        "disabled": report.disabled,
         "ok": report.ok,
     }
 
@@ -216,6 +220,9 @@ class Session:
         """Nodes open in VS Code, synced through temp files."""
         self._layer_keys: dict[str, str] = {}
         """Each Map Layer's port key at the last refresh, to send ``map_changed``."""
+        self._viewer_off: dict[str, tuple[bool, ...]] = {}
+        """Each Map Viewer's disabled flag and its layers' "source disabled" flags at
+        the last refresh, to send ``map_changed`` when one changes (change 05)."""
         self._timer: threading.Timer | None = None
         """Auto's wait after an edit (``AUTO_DELAY``), while it is pending."""
         self._timer_gen = 0
@@ -362,6 +369,7 @@ class Session:
                 n for n, k in now.items() if n in self._layer_keys and self._layer_keys[n] != k
             ]
             self._layer_keys = now
+            self._viewers_disabled_changed()
             for nid in changed:
                 viewers = sorted(
                     n
@@ -369,6 +377,22 @@ class Session:
                     if self.graph.nodes[n].component == PARAM_MAP
                 )
                 self.events.publish({"type": "map_changed", "node": nid, "viewers": viewers})
+
+    def _viewers_disabled_changed(self) -> None:
+        """``map_changed`` for each Map Viewer that was disabled or enabled, or whose
+        layers' sources were, so an open map redraws without a Run (call under lock)."""
+        now = {
+            nid: (
+                node.enabled,
+                *(w.src in self.solver.off for w in self.graph.wires_into(nid, "layers")),
+            )
+            for nid, node in self.graph.nodes.items()
+            if node.component == PARAM_MAP
+        }
+        for nid, flags in now.items():
+            if nid in self._viewer_off and self._viewer_off[nid] != flags:
+                self.events.publish({"type": "map_changed", "node": nid, "viewers": [nid]})
+        self._viewer_off = now
 
     # ── guards ──
     def _check_trusted(self) -> None:
@@ -525,6 +549,7 @@ class Session:
             "state": self.solver.states.get(node.id),
             "position": node.position,
             "display": node.display,
+            "enabled": node.enabled,
             "inputs": _ports(node.inputs.values()),
             "outputs": _output_ports(self.graph, node),
         }
@@ -674,10 +699,14 @@ class Session:
             self._node(node_id)
             ex = self.executor
             summaries = dict(ex.summaries.get(node_id, {}))
+            error = ex.errors.get(node_id)
+            if node_id in self.solver.off:  # disabled, or skipped because of it (change 05)
+                reason = self.solver.disabled_message(node_id)
+                error = f"skipped: {reason}" if reason is not None else None
             return {
                 "state": self.solver.states.get(node_id),
                 "log": list(ex.logs.get(node_id, [])),
-                "error": ex.errors.get(node_id),
+                "error": error,
                 "outputs": summaries,
                 "views": dict(ex.views.get(node_id, {})),
                 "keys": {port: ex.done_port_key(node_id, port) for port in summaries},
@@ -707,8 +736,8 @@ class Session:
             return self.node_view(node.id)
 
     def patch_node(self, node_id: str, changes: dict[str, Any]) -> dict[str, Any]:
-        """Apply ``source``, ``ports``, ``settings``, slider fields / ``value``, ``position``,
-        ``display``."""
+        """Apply ``source``, ``ports``, ``settings``, slider fields / ``value``, ``enabled``,
+        ``position``, ``display``."""
         with self.lock:
             self._check_trusted()
             node = self._node(node_id)
@@ -721,6 +750,13 @@ class Session:
 
     def _apply_patch(self, node: Node, changes: dict[str, Any]) -> None:
         node_id, g = node.id, self.graph
+        if "enabled" in changes:
+            enabled = changes["enabled"]
+            if not isinstance(enabled, bool):
+                raise BadRequest("enabled must be true or false")
+            if not node.can_disable:
+                raise BadRequest(DISABLE_PARAMS_MSG)
+            g.set_enabled(node_id, enabled)
         if "source" in changes:
             g.set_source(node_id, changes["source"])
         if changes.get("ports") is not None:
@@ -781,6 +817,21 @@ class Session:
             g.set_options(node_id, changes["options"], value=value)
         elif "value" in changes:
             g.set_value(node_id, value)
+
+    def enable(self, nodes: Iterable[str], enabled: bool) -> list[str]:
+        """Enable or disable several nodes as one undo step (``POST /api/enable``,
+        change 05 section 5); return the nodes. Params nodes refuse it (400)."""
+        with self.lock:
+            self._check_trusted()
+            ids = list(dict.fromkeys(nodes))
+            for nid in ids:
+                if not self._node(nid).can_disable:
+                    raise BadRequest(DISABLE_PARAMS_MSG)
+            with self._edit():
+                for nid in ids:
+                    self.graph.set_enabled(nid, enabled)
+            self._publish_states()
+            return ids
 
     def remove_node(self, node_id: str) -> None:
         with self.lock:
@@ -1020,6 +1071,7 @@ class Session:
             self.workflow_path, self._opened_bytes = target, data
             self.trusted = self.trust.is_trusted(data)
             self._layer_keys = {}
+            self._viewer_off = {}
             self._undo.clear()
             self._redo.clear()
             self.editors.clear()
@@ -1140,7 +1192,17 @@ class Session:
                     "from_layer": None,
                 }
                 origin = origin_wire(self.graph, w)
-                if self.graph.nodes[origin.src].component == PARAM_LAYER:
+                from_layer = self.graph.nodes[origin.src].component == PARAM_LAYER
+                if w.src in self.solver.off:  # its source is disabled (change 05, 5)
+                    if from_layer:
+                        stub = self._layer_stub(stub, origin.src)
+                        stub.pop("_layer", None)
+                        stub.pop("_set", None)
+                        stub.pop("_issue", None)
+                    stub.update(key=None, _disabled=True)
+                    layers.append(stub)
+                    continue
+                if from_layer:
                     layers.append(self._layer_stub(stub, origin.src))
                     continue
                 done = self.solver.states.get(w.src) == DONE
@@ -1199,12 +1261,19 @@ class Session:
 
         ``status`` per layer: ``ready``, ``not_run`` (no result yet, or no longer
         cached), ``no_cache`` (disk cache off), ``unsupported`` (not a Raster or
-        Vector) or ``error``. A large source raster gets its viewing overviews
+        Vector), ``disabled`` (its source is disabled, directly, through a Map
+        Layer or further upstream: ``disabled: true``, message "source disabled",
+        no key) or ``error``. A disabled Map Viewer has ``disabled: true`` and no
+        layers (change 05, section 5). A large source raster gets its viewing overviews
         here, the first time it is shown. A layer from a Map Layer has
         ``from_layer`` (its node id) and ``locked``: the style fields the Map Layer
         sets, whose values in ``style`` win over the ones saved in ``map.styles``.
         """
         stubs, settings = self._map_inputs(node_id)
+        with self.lock:
+            viewer_disabled = not self.graph.nodes[node_id].enabled
+        if viewer_disabled:
+            stubs = []
         folder = self.executor.cache_dir
         cache = DiskCache(folder) if folder is not None else None
         saved = settings.get("styles", {})
@@ -1213,10 +1282,13 @@ class Session:
             map_layer: types.MapLayer | None = layer.pop("_layer", None)
             fields: frozenset[str] = layer.pop("_set", frozenset())
             issue: str | None = layer.pop("_issue", None)
-            layer.update(status="ready", message=None, type=None, locked=[])
+            disabled: bool = layer.pop("_disabled", False)
+            layer.update(status="ready", message=None, type=None, locked=[], disabled=disabled)
             key = layer["key"]
             try:
-                if issue is not None:
+                if disabled:
+                    layer.update(status="disabled", message=DISABLED_LAYER_MSG)
+                elif issue is not None:
                     layer.update(status="not_run", message=issue)
                 elif key is None:
                     layer.update(status="not_run", message="run to see this layer")
@@ -1252,6 +1324,7 @@ class Session:
                 layer.update(status="error", message=exc.message)
             layers.append(layer)
         return {
+            "disabled": viewer_disabled,
             "basemap": settings.get("basemap", tiles.DEFAULT_BASEMAP),
             "layers": layers,
             "basemaps": list(tiles.BASEMAPS),
@@ -1262,6 +1335,8 @@ class Session:
     def map_inspect(self, node_id: str, lon: float, lat: float) -> dict[str, Any]:
         """Band values of every shown raster layer at ``lon, lat`` (EPSG:4326)."""
         stubs, _ = self._map_inputs(node_id)
+        if not self.graph.nodes[node_id].enabled:
+            stubs = []  # a disabled Map Viewer draws nothing
         folder = self.executor.cache_dir
         out = []
         for layer in stubs:

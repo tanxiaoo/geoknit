@@ -16,6 +16,7 @@ function view(id: string, state: NodeView["state"] = "out_of_date"): NodeView {
     state,
     position: [0, 0],
     display: "text",
+    enabled: true,
     inputs: [],
     outputs: [{ name: "y", type: "Number", access: "item" }],
   };

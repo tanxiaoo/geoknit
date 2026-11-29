@@ -85,6 +85,9 @@ export const api = {
   open: (path: string) => request<GraphView>("POST", "/api/workflow/open", { path }),
   recover: (restore: boolean) => request<GraphView>("POST", "/api/workflow/recover", { restore }),
   undo: () => request<GraphView>("POST", "/api/undo"),
+  /** Enable or disable nodes as one undo step (change 05, section 5). */
+  enable: (nodes: string[], enabled: boolean) =>
+    request<{ nodes: string[]; enabled: boolean }>("POST", "/api/enable", { nodes, enabled }),
   redo: () => request<GraphView>("POST", "/api/redo"),
   remove: (nodes: string[], wires: WireJson[]) =>
     request<void>("POST", "/api/delete", { nodes, wires }),

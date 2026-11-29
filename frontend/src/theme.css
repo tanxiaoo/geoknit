@@ -154,6 +154,9 @@
   /* wires */
   --gk-wire-width: 2px;
   --gk-wire-faded-opacity: 0.4;
+  /* a disabled node's outgoing wires, and the node itself (change 05) */
+  --gk-wire-disabled: #94a3b8;
+  --gk-disabled-opacity: 0.4;
 }
 
 /* Dark: the SPEC 3 table of change 02 where it gives a value (surfaces, text, Panel note,
@@ -307,4 +310,7 @@
   /* wires */
   --gk-wire-width: 2px;
   --gk-wire-faded-opacity: 0.4;
+  /* a disabled node's outgoing wires, and the node itself (change 05) */
+  --gk-wire-disabled: #64748b;
+  --gk-disabled-opacity: 0.4;
 }

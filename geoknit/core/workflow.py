@@ -17,6 +17,7 @@ from geoknit import __version__
 from geoknit.core import types
 from geoknit.core.component import ComponentLibrary, ComponentParseError, find_blocks
 from geoknit.core.graph import (
+    DISABLE_PARAMS_MSG,
     INLINE,
     PARAM_COLOR,
     PARAM_COLORMAP,
@@ -50,7 +51,7 @@ MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
 
 _NODE_KEYS = {
     "id", "component", "version", "settings", "source", "based_on", "position", "display",
-    "value", "min", "max", "step", "integer", "options", "style",
+    "value", "min", "max", "step", "integer", "options", "style", "enabled",
 }  # fmt: skip
 
 
@@ -156,6 +157,8 @@ def node_to_dict(node: Node, base_dir: Path | None = None) -> dict[str, Any]:
         d["display"] = node.display
     elif node.display != "default":
         d["display"] = node.display
+    if not node.enabled:  # stored only when disabled, so other files keep their bytes
+        d["enabled"] = False
     return d
 
 
@@ -214,6 +217,10 @@ def node_from_dict(raw: dict[str, Any], library: ComponentLibrary | None = None)
     node.position = list(raw.get("position", [0, 0]))
     node.display = raw.get("display", "default")
     node.extra = {k: v for k, v in raw.items() if k not in _NODE_KEYS}
+    if raw.get("enabled") is False:
+        if not node.can_disable:
+            raise WorkflowError(f'node "{node.id}": {DISABLE_PARAMS_MSG}')
+        node.enabled = False
 
     if node.component in PARAMS:
         if node.component == PARAM_TEXT:
@@ -300,8 +307,10 @@ LAYOUT_KEYS = ("position", "display", "size")
 """Node keys that never change results."""
 
 
-def _content(d: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in d.items() if k not in LAYOUT_KEYS}
+def _content(d: dict[str, Any], *, enabled: bool = True) -> dict[str, Any]:
+    """The keys that change results; without ``enabled`` when ``enabled`` is false."""
+    skip = LAYOUT_KEYS if enabled else (*LAYOUT_KEYS, "enabled")
+    return {k: v for k, v in d.items() if k not in skip}
 
 
 def apply_dict(
@@ -342,8 +351,12 @@ def apply_dict(
                 old = graph.nodes.get(nid)
                 if old is None:
                     graph.add_node(new)
-                elif _content(node_to_dict(old)) != _content(node_to_dict(new)):
-                    _update_node(graph, old, new)
+                else:
+                    a, b = node_to_dict(old), node_to_dict(new)
+                    if _content(a, enabled=False) != _content(b, enabled=False):
+                        _update_node(graph, old, new)
+                    if graph.nodes[nid].enabled != new.enabled:  # alone, it is no layout key
+                        graph.set_enabled(nid, new.enabled)
                 old = graph.nodes[nid]
                 old.position, old.display, old.extra = list(new.position), new.display, new.extra
             for w in wanted:

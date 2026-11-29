@@ -50,6 +50,9 @@ class RunReport:
     """Nodes not run because an edit during the run changed them or a node upstream
     of them in the run (change 05, section 3); they stay out of date and do not
     make the run fail."""
+    disabled: list[str] = field(default_factory=list)
+    """Disabled nodes and the nodes skipped because of them (change 05, section 5):
+    never run, and kept apart from ``failed`` and ``skipped`` so ``ok`` ignores them."""
 
     @property
     def ok(self) -> bool:
@@ -152,6 +155,7 @@ class InProcessExecutor:
         with self.lock:
             self.refresh_views()
             plan = self.solver.plan(mode, node_id)
+            report.disabled = self.solver.disabled_order()
             guard = self._guard = RunGuard(plan, snapshot_parents(self.graph, plan))
         try:
             for nid in plan:

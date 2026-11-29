@@ -161,9 +161,9 @@ export function tipSummary(summary: string, keep = 5): string {
   return [lines[0], ...items.slice(0, keep), strings.moreItems(Number(head[1]) - keep)].join("\n");
 }
 
-/** Nodes that still need a run show the orange dot. */
+/** Nodes that still need a run show the orange dot; a disabled node never runs. */
 export function needsRun(state: NodeState | null | undefined): boolean {
-  return state !== "done" && state !== "running";
+  return state !== "done" && state !== "running" && state !== "disabled";
 }
 
 export const PARAM_TEXT = "param/text";
@@ -176,3 +176,21 @@ export const PARAM_COLORMAP = "param/colormap";
 export const PARAM_PANEL = "param/panel";
 export const PARAM_LAYER = "param/layer";
 export const PARAM_MAP = "param/map";
+
+/** Components, Map Layer and Map Viewer can be disabled; the other Params nodes cannot
+ * (change 05, section 5). */
+export function canDisable(view: { component: string }): boolean {
+  const c = view.component;
+  return !c.startsWith("param/") || c === PARAM_LAYER || c === PARAM_MAP;
+}
+
+/** What Ctrl+E does to a selection: the nodes to change and to what, or null when only
+ * Params nodes are selected. Any enabled node → all disabled, else all enabled. */
+export function enableToggle(
+  views: { id: string; component: string; enabled?: boolean }[],
+): { nodes: string[]; enabled: boolean } | null {
+  const targets = views.filter(canDisable);
+  if (!targets.length) return null;
+  const anyEnabled = targets.some((v) => v.enabled !== false);
+  return { nodes: targets.map((v) => v.id), enabled: !anyEnabled };
+}

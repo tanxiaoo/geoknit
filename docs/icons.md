@@ -62,6 +62,7 @@ Sets, in the order GeoKnit chooses from them: [Font-GIS](https://github.com/Vigl
 | <img src="icons/lucide-calculator.svg" width="24" height="24" alt=""> | `lucide:calculator` | Lucide (ISC) |
 | <img src="icons/lucide-chart-column.svg" width="24" height="24" alt=""> | `lucide:chart-column` | Lucide (ISC) |
 | <img src="icons/lucide-chart-no-axes-column.svg" width="24" height="24" alt=""> | `lucide:chart-no-axes-column` | Lucide (ISC) |
+| <img src="icons/lucide-circle-help.svg" width="24" height="24" alt=""> | `lucide:circle-help` | Lucide (ISC) |
 | <img src="icons/lucide-clipboard-list.svg" width="24" height="24" alt=""> | `lucide:clipboard-list` | Lucide (ISC) |
 | <img src="icons/lucide-code.svg" width="24" height="24" alt=""> | `lucide:code` | Lucide (ISC) |
 | <img src="icons/lucide-columns-3.svg" width="24" height="24" alt=""> | `lucide:columns-3` | Lucide (ISC) |
@@ -72,6 +73,7 @@ Sets, in the order GeoKnit chooses from them: [Font-GIS](https://github.com/Vigl
 | <img src="icons/lucide-equal.svg" width="24" height="24" alt=""> | `lucide:equal` | Lucide (ISC) |
 | <img src="icons/lucide-group.svg" width="24" height="24" alt=""> | `lucide:group` | Lucide (ISC) |
 | <img src="icons/lucide-hash.svg" width="24" height="24" alt=""> | `lucide:hash` | Lucide (ISC) |
+| <img src="icons/lucide-image.svg" width="24" height="24" alt=""> | `lucide:image` | Lucide (ISC) |
 | <img src="icons/lucide-list.svg" width="24" height="24" alt=""> | `lucide:list` | Lucide (ISC) |
 | <img src="icons/lucide-list-ordered.svg" width="24" height="24" alt=""> | `lucide:list-ordered` | Lucide (ISC) |
 | <img src="icons/lucide-list-plus.svg" width="24" height="24" alt=""> | `lucide:list-plus` | Lucide (ISC) |
@@ -80,13 +82,17 @@ Sets, in the order GeoKnit chooses from them: [Font-GIS](https://github.com/Vigl
 | <img src="icons/lucide-minus.svg" width="24" height="24" alt=""> | `lucide:minus` | Lucide (ISC) |
 | <img src="icons/lucide-percent.svg" width="24" height="24" alt=""> | `lucide:percent` | Lucide (ISC) |
 | <img src="icons/lucide-plus.svg" width="24" height="24" alt=""> | `lucide:plus` | Lucide (ISC) |
+| <img src="icons/lucide-power.svg" width="24" height="24" alt=""> | `lucide:power` | Lucide (ISC) |
+| <img src="icons/lucide-power-off.svg" width="24" height="24" alt=""> | `lucide:power-off` | Lucide (ISC) |
 | <img src="icons/lucide-replace.svg" width="24" height="24" alt=""> | `lucide:replace` | Lucide (ISC) |
 | <img src="icons/lucide-scaling.svg" width="24" height="24" alt=""> | `lucide:scaling` | Lucide (ISC) |
 | <img src="icons/lucide-scissors.svg" width="24" height="24" alt=""> | `lucide:scissors` | Lucide (ISC) |
+| <img src="icons/lucide-settings-2.svg" width="24" height="24" alt=""> | `lucide:settings-2` | Lucide (ISC) |
 | <img src="icons/lucide-sigma.svg" width="24" height="24" alt=""> | `lucide:sigma` | Lucide (ISC) |
 | <img src="icons/lucide-sliders-horizontal.svg" width="24" height="24" alt=""> | `lucide:sliders-horizontal` | Lucide (ISC) |
 | <img src="icons/lucide-split.svg" width="24" height="24" alt=""> | `lucide:split` | Lucide (ISC) |
 | <img src="icons/lucide-square-split-horizontal.svg" width="24" height="24" alt=""> | `lucide:square-split-horizontal` | Lucide (ISC) |
+| <img src="icons/lucide-step-forward.svg" width="24" height="24" alt=""> | `lucide:step-forward` | Lucide (ISC) |
 | <img src="icons/lucide-sun-moon.svg" width="24" height="24" alt=""> | `lucide:sun-moon` | Lucide (ISC) |
 | <img src="icons/lucide-superscript.svg" width="24" height="24" alt=""> | `lucide:superscript` | Lucide (ISC) |
 | <img src="icons/lucide-table.svg" width="24" height="24" alt=""> | `lucide:table` | Lucide (ISC) |

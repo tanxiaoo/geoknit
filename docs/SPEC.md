@@ -32,7 +32,8 @@ fix one of them in the same change.
   or Color (section 8).
 - Project folder panel; drag a file onto the canvas to get a Text with its
   path.
-- Manual Run, Run to here, Test (one component), Stop.
+- Auto and Manual run modes; Run, Run to here, Test (one component), Stop;
+  disabling nodes (section 6).
 - In-memory results in a long-lived worker process, plus a disk cache.
 - Save and open `.geoknit` files; export a workflow to a plain `.py` script.
 - Assistant panel as a visible placeholder; the backend API is already
@@ -471,7 +472,7 @@ printed text there.
 - "Open in VS Code" writes the component file to a temporary folder and
   starts VS Code (its `code` command) on it. While the server runs, the file
   is watched: saving it in VS Code applies the text to the node (one undo
-  step, as from the Code tab; held back while a run is active), and changes
+  step, as from the Code tab; also during a run), and changes
   made in GeoKnit (Settings tab, undo) are written back to the file.
   Opening another workflow stops the watching. Without `code` on the PATH the
   request is refused with a message saying so.
@@ -550,7 +551,8 @@ JSON, UTF-8, sorted keys, 2-space indent, so it diffs well in git.
       "based_on": "builtin/model/random_forest@0.1.0",
       "source": "# geoknit: component\n...",
       "position": [250, 400],
-      "display": "icon"
+      "display": "icon",
+      "enabled": false
     },
     {"id": "n1", "component": "param/text", "value": "data/clms_imd_2018.tif", "position": [16, 41]},
     {"id": "n5", "component": "param/slider", "min": 50, "max": 1000, "step": 50, "value": 300, "position": [16, 480]},
@@ -558,7 +560,7 @@ JSON, UTF-8, sorted keys, 2-space indent, so it diffs well in git.
   ],
   "wires": [{"from": ["n1", "value"], "to": ["n2", "path"]}],
   "groups": [{"title": "Train · predict · validate", "nodes": ["n12", "n13"]}],
-  "view": {"display": "text", "zoom": 1.0, "offset": [0, 0]}
+  "view": {"display": "text", "run_mode": "manual", "zoom": 1.0, "offset": [0, 0]}
 }
 ```
 
@@ -583,6 +585,17 @@ JSON, UTF-8, sorted keys, 2-space indent, so it diffs well in git.
   | Map Viewer | `param/map` | – | optional `map: {basemap, styles}` (section 8) |
 
   Component nodes always have `display`.
+- **`enabled`**: `"enabled": false` on a component, Map Layer or Map Viewer
+  disables it (section 6, "Disabled nodes"). The key is written only for a
+  disabled node, so files saved before change 05 keep their bytes: `true` is
+  the default and is not written (a hand-written `"enabled": true` is dropped
+  on save). Any value other than `true` or `false` is refused on load
+  (`node "n3": "enabled" must be true or false`). On a
+  Params node other than Map Layer and Map Viewer it is refused on load,
+  naming the node (`node "n3": Params nodes cannot be disabled`).
+- **`view.run_mode`**: `auto` or `manual` (section 6, "Run modes"). A
+  workflow without the key is in Auto: new workflows, the examples and every
+  file saved before change 05. Like the rest of `view` it is not undone.
 - **Map Layer `style`** holds the values of its unwired style inputs and the
   vector `field` (section 8, "Map Layer"): keys `colormap` (Colormap JSON),
   `color` (upper-case `#RRGGBB[AA]`), `opacity` (a number 0–1), `bands`
@@ -643,7 +656,8 @@ JSON, UTF-8, sorted keys, 2-space indent, so it diffs well in git.
 ### Node states
 
 `never_run`, `out_of_date` (orange dot), `running`, `done`, `error` (red),
-`skipped` (an upstream component failed).
+`skipped` (an upstream component failed, or a node upstream is disabled),
+`disabled` (greyed; section "Disabled nodes" below).
 
 ### Out of date
 
@@ -676,28 +690,149 @@ Run:
   upstream. With view nodes in the graph, plans follow the whole graph's
   topological order, so a Panel on a Map Layer runs after a component wired
   into the layer's style.
-- A `style` PATCH is refused during a run (409), as other result edits.
+- A `style` PATCH during a run is applied at once, as other result edits
+  ("Edits during a run" below).
 
 ### Run commands
 
 - **Run**: every node that is not `done` (out of date, never run, error,
-  skipped), in topological order. A node whose upstream failed is `skipped`.
+  skipped), in topological order. A node whose upstream failed is `skipped`,
+  also when that upstream node is not in this run's plan (an auto run leaves
+  `error` and `skipped` nodes out): "skipped: upstream <id> failed".
 - **Run to here**: this node and the upstream nodes it needs.
 - **Test** (component window): this node only, using cached inputs; errors
   if an input has no cached result yet.
 - **Stop**: terminates the worker, marks the running node `error: stopped`,
   starts a fresh worker. In-memory results are lost; the disk cache stays.
 
-Runs are manual only in v0.1. A toolbar banner shows
-"N components out of date · Run". It counts components only: Params nodes
-(inputs, Panels, Map Layer, Map Viewer) never count, even when their own
-state is `out_of_date`, and the banner is hidden when the count is 0
-(decided 28 Nov 2026). `out_of_date` in the API is this count.
+Disabled nodes and the nodes skipped because of them are in no plan (Run,
+Run to here, auto runs). A toolbar banner shows "N components out of date ·
+Run". It counts components only: Params nodes (inputs, Panels, Map Layer,
+Map Viewer) never count, even when their own state is `out_of_date`, nor do
+disabled nodes and the nodes skipped because of them, and the banner is
+hidden when the count is 0 (decided 28 Nov 2026). `out_of_date` in the API
+is this count.
+
+### Run modes
+
+A workflow runs in **Auto** or **Manual** (`view.run_mode`, section 5),
+switched in the canvas toolbar (section 8) or with `PATCH /api/view`.
+
+- **Manual**: nothing runs until Run, Run to here or Test.
+- **Auto**: after an edit that changes results (anything that makes a node
+  out of date: settings, code, ports, wires, values, delete, paste,
+  undo/redo, restoring an autosave, enabling or disabling), the server
+  (`Session`, not the browser, so API edits behave the same) waits 0.5 s
+  (`AUTO_DELAY`); a new edit restarts the wait. It then starts an *auto
+  run*: Run all over the nodes that are `out_of_date` or `never_run`
+  (`Solver.auto_plan`). Nodes in `error` or `skipped` are retried only once
+  an edit makes them out of date, so Auto never loops on a failing node.
+  Position, display, group and view changes never start one. Switching from
+  Manual to Auto counts as an edit; switching to Manual cancels a pending
+  wait.
+- There is no time limit: every out-of-date node runs in Auto, however long
+  it took last time. A long workflow is the moment to switch to Manual or
+  press Stop.
+- If a run is active when the wait ends, nothing starts: when that run
+  ends (finished or failed), Auto starts a new run for whatever is out of
+  date, at once, or after the wait if an edit is still recent. A run that
+  broke (an exception in the server) or did nothing with its plan (no node
+  ran, came from the cache, failed, was skipped or superseded) does not
+  start one, so Auto never restarts in a loop.
+- **Opening a workflow in Auto** starts an auto run of everything out of
+  date or never run, as Grasshopper does when it opens a definition; cache
+  hits come back at once. This covers `POST /api/workflow/open`, a file named
+  on the command line (`geoknit file.geoknit`), and trusting a read-only
+  workflow (`POST /api/workflow/trust`), which counts as opening it.
+  Untrusted workflows never auto-run: they refuse edits (`403`) and opening
+  one starts nothing.
+- **Stop** only stops: after it, Auto does not start again until the next
+  edit (or open). Nor does it after Clear cache, or after a Save as into
+  another folder (the executor is re-attached), until the next edit.
+- Sliders run on release: the Number Slider sends its value on pointer-up
+  and key-up, the slider window and the inline Text and Number fields on
+  Enter or blur, so the wait never fires in the middle of a drag.
+- An auto run shows up on `/ws` like any run, with `run_finished {report,
+  auto: true}`. `geoknit run` ignores `run_mode` (section 12).
+
+### Edits during a run
+
+A run works on a snapshot taken when it starts, so edits never wait for it:
+
+- **Edits apply at once.** Node, wire, delete, paste, ports, settings, value
+  and `enabled` edits, undo/redo and autosave restore change the graph
+  immediately and answer as usual (`200`/`201`/`204`, or `400` with the usual
+  message); out-of-date marking happens as usual.
+- **Snapshot.** When a run starts, the server records under the session lock
+  the plan's node ids, each node's source and kind, the input port keys and
+  node keys, and the Params values sent with `put_value`. The runner never
+  reads live code or live states: a node is skipped when a parent in this
+  run failed, and otherwise runs with its parents' results from this run.
+- **Superseded nodes.** Every edit during a run adds the nodes it marks out of
+  date to the run's *superseded* set, as does deleting a node (it and its
+  children). Before each node the runner checks that set under the lock: a
+  superseded node and its snapshot downstream are not run, stay
+  `out_of_date`, log "skipped: changed during the run", and are listed in
+  the report's `superseded` (not in `skipped` or `failed`). A node that is
+  already running when it is superseded finishes.
+- **File writers.** A node with a `file: write` input (Write Raster, Write
+  Vector, Write Table) changed before its turn is superseded, so the old path
+  is not written. If its path changes while it runs (the setting, or the
+  wired Text behind the input), it writes the old path and its Output adds
+  "writing <old path> — path changed during the run".
+- **Key check.** When a result arrives, the server compares the node's
+  current key (from the live graph) with the key it ran with. Equal: the node
+  becomes `done`. Different, or the node was deleted: the result stays in
+  worker memory and the disk cache under its key, the node stays
+  `out_of_date`, and the `done` event carries `stale: true` so the Output log
+  shows what ran. An edit that invalidates the running node does not change
+  its shown state: it stays `running` until the key check.
+- A node disabled while it runs shows `disabled` at once; its result is still
+  cached when it arrives, and it keeps `disabled` (or `skipped`, when a node
+  upstream was disabled). A component error that arrives for a node whose
+  key changed, or that was disabled, while it ran is shown in its Output but
+  leaves it `out_of_date` (`disabled` / `skipped`). Such `done` and `error`
+  events carry `stale: true` and are followed by a `states` event.
+- A Stop sent while a run is starting (before its first node) still stops
+  it. If the worker process dies before the first node, every node of the
+  plan becomes `error` "the worker process stopped unexpectedly (exit code
+  …)", so Auto does not start the same run again.
+- **Still refused during a run** (`409` "A run is active: stop it or wait for
+  it to finish"): a second Run or Test, opening another workflow, Clear cache
+  (it deletes files the run may read) and Save as into another folder (it
+  changes the project folder). A plain Save, and Save as in the same folder,
+  save the live graph.
+
+### Disabled nodes
+
+Components, Map Layer and Map Viewer can be disabled (`PATCH /api/nodes/{id}
+{enabled}`, `POST /api/enable`, Ctrl+E); the other Params nodes cannot
+(`400 "Params nodes cannot be disabled"`).
+
+- Disabling a node makes it `disabled` at once, and every node downstream of
+  it `skipped` with the message "input from <name> (<id>), which is
+  disabled" (the nearest disabled node upstream), without a Run
+  (`Solver.refresh_disabled`). Disabled-upstream follows the wires that carry
+  out-of-date, so it does not cross a wire into a Map Layer's style input.
+  They are in no run plan and not counted in the banner; Test on such a node
+  answers `400` with the message (on a disabled node: "<name> (<id>) is
+  disabled").
+- **Enabling** it again makes it and its downstream `out_of_date` (also a
+  node that never ran). `enabled` is not part of the cache key, so the next
+  run finds the old results in worker memory or the disk cache (`cached`),
+  unless something else changed meanwhile.
+- A Map Viewer is never skipped whole: only the layers whose source is
+  disabled (directly, through a Map Layer, or further upstream) are; the
+  others still show (section 8). A disabled Map Layer gives such a layer; a
+  disabled Map Viewer draws nothing. A component with a list input (Build
+  Multiband) fed by a disabled node is skipped whole.
 
 ### Worker protocol
 
 Messages over a `multiprocessing` Pipe (spawn start method, also on Linux,
-so behaviour matches Windows):
+so behaviour matches Windows). A run sends the messages of its snapshot
+("Edits during a run"): sources, keys and Params values as they were when it
+started, never the live graph's.
 
 - server → worker:
   - `run_node {node_id, source, inputs: {port: cache_key | [cache_key, …]},
@@ -1102,6 +1237,11 @@ light theme and are not made from the app; the app's own screenshots are in
   icon, output names on the right. Port dots and wires coloured by type.
   Out-of-date nodes and their incoming wires are faded with an orange dot.
   Errors red. Selected nodes outlined green. Groups are labelled boxes.
+  A disabled node is drawn at `--gk-disabled-opacity` with a dashed border
+  and a greyscale strip (tooltip "Disabled: it and the nodes downstream do
+  not run (Ctrl+E enables it)"), and its outgoing wires in
+  `--gk-wire-disabled`; the nodes skipped because of it have the `skipped`
+  look, with the message in their Output.
   The centre strip is coloured by category (the `tabs` colours): Params,
   Maths, Sets, Script and pack categories `#475569`; Table `#7C3AED`; Vector
   `#C2410C`; Raster `#0B7A7C`; Sampling `#B45309`; Model `#BE185D`;
@@ -1194,8 +1334,17 @@ light theme and are not made from the app; the app's own screenshots are in
   `layout.py` with `?raw`, so `PARAM_ICONS` keeps literal keys and values.
   Another test checks that every built-in and Params icon resolves.
 - **Canvas toolbar**: zoom − / % / +, Fit, "Show as Text | Icon" (saved in
-  the workflow's `view`), a hint, and the banner "<what changed> · N
-  components out of date · Run". Right-clicking a node offers Run to here.
+  the workflow's `view`), a hint, the run mode switch "Auto | Manual" (saved
+  in the workflow's `view`, greyed on a read-only workflow; tooltips "Auto:
+  run what an edit made out of date, half a second after it" and "Manual:
+  nothing runs until Run"), and the banner. The banner shows "Running…" during
+  a run in Auto; otherwise, when no run is active and something is left
+  (errors, or nodes an edit during the run made out of date), "<what
+  changed> · N components out of date · Run".
+- **Right-clicking a node** offers Run to here, "Disable (Ctrl+E)" or
+  "Enable (Ctrl+E)" (what Ctrl+E would do to the node, or to the selection
+  it is in; greyed for Params nodes, tooltip "Params nodes cannot be
+  disabled"), Copy, Group and Delete.
 - **Status bar (bottom)**: data-type colour legend, state legend.
 - **Assistant (right)**: collapsible placeholder marked "Next version".
 
@@ -1407,6 +1556,13 @@ in the window, a Layer wire by its Map Layer.
   with `color`). The style is the server default, then the viewer's saved
   `map.styles[id]`, then the locked values. `visible`, and any field not
   locked, stay editable and saved in `map.styles`.
+- **Disabled sources** (section 6, "Disabled nodes"): a layer whose source is
+  disabled is greyed in the layer list with "source disabled"; no tiles or
+  GeoJSON are requested for it and the other layers still show. A disabled
+  Map Viewer's window says "This Map Viewer is disabled: it draws no layers
+  (Ctrl+E on the canvas enables it)." Disabling or enabling a source sends
+  `map_changed` to the viewers it feeds, so an open window updates without a
+  Run.
 - **Live redraw**: when a Map Layer, or a Params node that feeds one,
   changes, the server sends `map_changed {node, viewers}` (section 9); an open
   window whose node is among `viewers` re-reads `GET /api/map/{id}`. Raster
@@ -1529,7 +1685,8 @@ workflow: opening a colleague's `.geoknit` file never changes it.
   (`out-of-date`, `error`, `selected`, `running`); Panel note
   (`panel-note-bg`, `panel-note-ink`, `panel-note-border`); one per data type
   (`type-number`, …, section 3) and the category strip of a category that is
-  no tab (`cat-other`); wires (`wire-width`, `wire-faded-opacity`); Map
+  no tab (`cat-other`); wires (`wire-width`, `wire-faded-opacity`,
+  `wire-disabled`); the disabled look (`disabled-opacity`, 0.4); Map
   Viewer UI (`map-marker`, `map-point-outline`, `map-ctrl-…`, `map-scale-…`,
   `map-attrib-…`).
 - **Palettes** (surfaces, text and states; the type colours are in
@@ -1571,8 +1728,9 @@ workflow: opening a colleague's `.geoknit` file never changes it.
 
 Interactions: drag port to port to wire; drag from a port into empty space
 opens search filtered to compatible types; Delete; Ctrl+Z / Ctrl+Y;
-Ctrl+C / Ctrl+V; Ctrl+G group; Ctrl+S save; wheel zoom; middle-drag or
-space-drag pan; Fit. Hovering a port or wire shows its `describe()` summary
+Ctrl+C / Ctrl+V; Ctrl+G group; Ctrl+E enable / disable; Ctrl+S save; wheel
+zoom; middle-drag (also from a node) or space-drag pan; middle click on a
+node for the radial menu; Fit. Hovering a port or wire shows its `describe()` summary
 after a run; a list port's heading is `values: list of Number`, and the
 tooltip shows the summary's first line and its first 5 items, then
 `… N more`.
@@ -1589,6 +1747,31 @@ Editing details:
 - **Copy / paste**: Ctrl+C copies the selected nodes and the wires among them;
   Ctrl+V pastes them with new ids, their top-left corner at the pointer (or
   offset when the pointer is off the canvas), and selects them.
+- **Enable / disable** (Ctrl+E): toggles the selected nodes through one
+  `POST /api/enable` (one undo step): if any of them is enabled, all become
+  disabled, otherwise all become enabled. Params nodes in the selection are
+  left out; with only Params nodes selected nothing happens.
+- **Radial menu**: a middle press on a node and a release that moved less
+  than 4 px open a ring of five items centred on the pointer
+  (`RadialMenu.tsx`). The press is `preventDefault`-ed (no Windows
+  autoscroll, no Linux primary-selection paste); a middle drag of 4 px or
+  more pans as React Flow does (`panOnDrag={[1]}`), also when it starts on a
+  node. Esc, a press outside, or choosing an item closes it. Items,
+  clockwise from the top; one that does not apply is greyed, with a tooltip
+  saying why:
+
+  | Item | Does | Icon |
+  |------|------|------|
+  | Disable / Enable | toggles this node's `enabled`; greyed for Params nodes ("Params nodes cannot be disabled") | `lucide:power-off` / `lucide:power` |
+  | Run to here | `POST /api/run` `to_node`, as the right-click menu | `lucide:step-forward` |
+  | Settings / Code | opens the component window; Map Viewer: the map window; Map Layer, Colormap: their windows; Number Slider, Value List, Color Swatch: their small windows; Number: its inline field. Greyed for Text and Panel ("edited on the canvas") and Boolean Toggle ("click it to switch") | `lucide:settings-2` |
+  | Show as Icon / Show as Text | sets the node's `display` to the other one of what it shows now; components and Map Layer only | `lucide:image` / `lucide:type` |
+  | Help | replaces the ring by a popover with the node's title, description and ports (`name: Type, item` or `list`) from the node view | `lucide:circle-help` |
+
+  The description is the node source's header `description:` (so an edit
+  shows), else the library entry's; Params nodes have no header and take
+  their entry's (`PARAM_DESCRIPTIONS`, section 9). Labels and tooltips are
+  in `strings.ts`.
 - **Groups**: Ctrl+G puts the selected nodes in a box titled "Group".
   Clicking the title selects its nodes (to drag them together),
   double-clicking renames it, right-clicking offers Ungroup. A group whose
@@ -1620,14 +1803,15 @@ the user can. FastAPI publishes the OpenAPI schema at `/docs`.
 | GET | `/api/colormaps` | the named ramps: `{name: ["#RRGGBB", …11]}`, in `NAMED_RAMPS` order |
 | GET | `/api/graph` | current workflow |
 | POST | `/api/nodes` | add a node `{component, position}` |
-| PATCH | `/api/nodes/{id}` | change settings, source, ports, position, display, value, integer, options, Slider limits, Panel size, Map Layer `style`, Map Viewer `map` |
+| PATCH | `/api/nodes/{id}` | change settings, source, ports, position, display, value, integer, options, Slider limits, Panel size, Map Layer `style`, Map Viewer `map`, `enabled` |
 | POST | `/api/nodes/{id}/save_component` | "Save as component…" `{overwrite}`; `409` if it exists (section 4) |
 | POST | `/api/nodes/{id}/vscode` | Open in VS Code: write a temp file, start `code`, watch it (section 4) |
-| PATCH | `/api/view` | canvas view: `display` (text \| icon), `zoom`, `offset` |
+| PATCH | `/api/view` | canvas view: `display` (text \| icon), `zoom`, `offset`, `run_mode` (auto \| manual) |
 | GET | `/api/status` | Python version, worker `idle` \| `running`, worker pid |
 | DELETE | `/api/nodes/{id}` | remove |
 | POST | `/api/wires` / DELETE `/api/wires` | connect / disconnect (type and cycle checks) |
 | POST | `/api/delete` | remove `{nodes, wires}` as one undo step |
+| POST | `/api/enable` | enable or disable `{nodes, enabled}` as one undo step (Ctrl+E) |
 | PATCH | `/api/positions` | move `{positions: {id: [x, y]}}` as one undo step |
 | POST | `/api/paste` | add copies of `{nodes, wires, offset}` (workflow format) under new ids |
 | POST | `/api/undo`, `/api/redo` | step through the edit history (section 8) |
@@ -1682,8 +1866,9 @@ Details:
   input_types}`, or `null` without `ports:`; `input_types` adds `Any` when
   the default `types` apply). The Params nodes are in the list too
   (`origin: "param"`, `version: ""`, `settings: []`, `tags: []`,
-  `editable_ports: null`, `description: ""`, their `PARAM_ICONS` icon and the
-  same port views as header components; the Panel's output has
+  `editable_ports: null`, a one-line `description` from `PARAM_DESCRIPTIONS`
+  (shown by the radial menu's Help, section 8), their `PARAM_ICONS` icon and
+  the same port views as header components; the Panel's output has
   `like: data`, the Value List shows the default `Number` output). Entries
   are sorted by tab, then group, then layout position (built-ins), then name
   (case-insensitive) and reference; the frontend keeps this order.
@@ -1696,8 +1881,9 @@ Details:
   the component was loaded from, a missing file, a `<set>:<name>` icon and an
   unknown reference answer `404`.
 - `GET /api/graph` returns `{workflow, nodes, out_of_date, path, trusted,
-  running, dirty, can_undo, can_redo, recovery}`: `workflow` is the
-  `.geoknit` document, `nodes` maps each id to its title, state, ports, and
+  running, dirty, can_undo, can_redo, recovery, run_mode}`: `workflow` is the
+  `.geoknit` document, `run_mode` is `auto` or `manual` (`auto` when the
+  view has none), `nodes` maps each id to its title, state, `enabled`, ports, and
   (components) settings with their form hints, source, `modified`,
   `parse_error` and `editable_ports`. Params nodes carry their value fields
   (also in `POST /api/nodes` and `PATCH` replies): Text `{value}`; Number
@@ -1720,7 +1906,14 @@ Details:
   `style` (merged like `map`: a `null` field resets it, `style: null` resets
   every field; a ramp name is accepted for `colormap` and saved as
   `{"kind": "continuous", "name": …}`; an unknown field or bad value answers
-  `400`; refused during a run, `409`).
+  `400`; applied at once during a run), and `enabled` (one undo step).
+  - `enabled` (`true` | `false`; anything else `400 "enabled must be true or
+    false"`) on a Params node other than Map Layer and Map Viewer answers
+    `400 "Params nodes cannot be disabled"`. `POST /api/enable {nodes,
+    enabled}` does the same for several nodes as one undo step and answers
+    `{nodes, enabled}`; one Params node among them refuses the whole request.
+    Both are result-changing edits: `403` on a read-only workflow, applied at
+    once during a run.
   - `ports` is `{inputs?, outputs?}`, each a list of `{name, type, types?,
     like?, access?, file?, was?}` where `was` is the old name of a renamed
     port. A side left out stays as it is; a side sent back unchanged keeps its
@@ -1778,6 +1971,10 @@ Details:
   and, for a Map Layer's layer, `locked` (a sorted list of the style fields
   it sets) next to the effective `style`; a vector coloured by a continuous
   Colormap with auto min/max has `vector.field = {name, numeric, min, max}`.
+  The answer has `disabled` (true for a disabled Map Viewer, whose `layers`
+  is then empty) and each layer `disabled`: a layer whose source is
+  disabled has `disabled: true`, `status: "disabled"`, message "source
+  disabled" and no key.
 - `GET /api/layer/{id}` (tag `map`) answers the Map Layer's build as in
   `GET /api/graph` plus `node`, `state`, `style`, `columns` (a vector's
   columns, from `describe_vector`, for the `field` dropdown) and `bands` (a
@@ -1797,18 +1994,39 @@ Details:
   route stays stateless (a port key plus query parameters): the server never
   resolves node ids there.
 - `POST /api/run` starts the run in the background and answers `202
-  {plan}` at once; progress arrives on `/ws`. While a run is active, a second
-  run and every edit that changes results answer `409` ("stop the run
-  first"); position, display and group changes are still allowed, undo and
-  redo are not.
+  {plan}` at once; progress arrives on `/ws`. The run works on a snapshot
+  taken when it starts (section 6, "Edits during a run"). Edits during a run
+  (nodes, wires, delete, paste, ports, settings, values, `enabled`,
+  undo/redo, autosave restore) apply to the graph at once and answer as
+  usual; a node an edit marks out of date is not run in the current run (nor
+  its downstream), stays out of date, logs "skipped: changed during the run"
+  and is listed in `report.superseded`. A result whose node's key changed
+  meanwhile, or whose node was deleted, stays in the cache and the node stays
+  out of date (`done` event with `stale: true`). Only a second Run or Test,
+  opening another workflow, Clear cache and Save as into another folder
+  answer `409` during a run ("A run is active: stop it or wait for it to
+  finish"); a plain Save, and Save as in the same folder, save the live
+  graph. Test on a disabled node, or on one skipped because of a disabled
+  node, answers `400` with the reason (section 6, "Disabled nodes").
+- `PATCH /api/view` merges the fields sent into the workflow's `view` (not
+  undone, but autosaved). `display` other than `text` / `icon` answers
+  `400`, `run_mode` other than `auto` / `manual` answers `400 "run_mode must
+  be auto or manual"`. Switching to Auto counts as an edit (section 6, "Run
+  modes"); a change of `run_mode` sends a `states` event.
 - Errors answer `{"detail": message}`: `400` for refused edits (the
   messages of sections 3–5), `403` for a read-only workflow (section 11),
   `404` for an unknown node.
 - `/ws` sends JSON events: `states {states, out_of_date}` on connect, after
   every edit and after each run; `started`, `log {line}`, `done {outputs,
   views, cached}` (`outputs: {port: summary}`, `views: {port: view}`),
-  `error {traceback}`, `skipped {traceback}` per node, each with `node`;
-  `run_finished {report: {ran, cached, failed, skipped, ok}}`;
+  `error {traceback}`, `skipped {traceback}` per node, each with `node`
+  (`done` and `error` also `stale: true` when the node's key changed, or it
+  was disabled or deleted, during the run; a `states` event follows);
+  `states` also carries `run_mode`;
+  `run_finished {report: {ran, cached, failed, skipped, superseded, disabled,
+  ok}, auto}` (`auto` true for a run Auto started; `superseded` the nodes not
+  run because an edit changed them, `disabled` the disabled nodes and the
+  nodes skipped because of them; `ok` ignores both);
   `workflow_opened {path}`; `worker {python, worker, pid}` when a run starts
   and ends; `node_changed {node}` when a file open in VS Code was applied to
   its node; `map_changed {node, viewers}` after any edit, undo/redo or Run
@@ -1868,6 +2086,16 @@ vendored into the script if used):
   `no layers`). A Panel on a Map Layer prints `(Map Layer, not exported)`.
   Colormap and Color constants are exported, so a component that takes a
   Colormap still runs.
+- **Disabled nodes** (section 6): a disabled node and everything downstream
+  of it are written as comments, its function definition with `# ` before
+  each line and its call in `main()` likewise (a function that cannot be
+  exported is a one-line note instead). A Panel downstream prints nothing; a
+  Map Layer or Map Viewer comment ends in `(disabled, commented out)` or
+  `(skipped: input from …, which is disabled)`. What a commented-out node
+  would add (vendored helpers, warnings) is left out, and constants that feed
+  only commented-out nodes stay constants. The export adds one warning per
+  disabled node: `n7 Reclassify is disabled: it and 3 nodes downstream are
+  commented out` (`it is commented out` without downstream nodes).
 - Lists: a list output (also a `like:` output that carries a list) is
   returned as `list(x)` (a tuple becomes a list as in GeoKnit); a Boolean
   output as `bool(x)`, a list of them as `[bool(_v) for _v in x]`, so a
@@ -1925,11 +2153,20 @@ created or saved on this machine (its content hash is not in
   (folder defaults to the current one) and opens the browser once it is
   up. A `.geoknit` file instead of a folder opens that workflow, with its
   folder as the project. Options: `--port N`, `--no-browser`. A missing
-  folder exits with code 2. `geoknit run file.geoknit` runs headless and prints each Panel's
-  contents to stdout under `--- Panel <id> ---`. Component output and errors
-  go to stderr. The exit code is 0 when every node succeeded, 1 otherwise,
-  and 130 on Ctrl+C. Options: `-q/--quiet` (hide component output),
-  `--clear-cache`, `--no-cache`, `--cache-limit GB`.
+  folder exits with code 2. A workflow opened in Auto runs at once
+  (section 6, "Run modes"). `geoknit run file.geoknit` runs headless,
+  ignoring `run_mode` (it always runs everything), and prints each Panel's
+  contents to stdout under `--- Panel <id> ---`; a Panel downstream of a
+  disabled node prints `(skipped: input from …, which is disabled)`.
+  Component output and errors go to stderr, ending in the summary
+  `geoknit: N ran · N from cache · N failed · N skipped`, plus `· K disabled
+  · M skipped (disabled upstream)` when there are disabled nodes. Disabled
+  nodes are not run (`RunReport.disabled` lists them and the nodes skipped
+  because of them, apart from `failed` and `skipped`). The exit code is 0
+  when every node succeeded or the only skips come from disabled nodes, 1
+  otherwise (errors, and skips caused by errors), and 130 on Ctrl+C.
+  Options: `-q/--quiet` (hide component output), `--clear-cache`,
+  `--no-cache`, `--cache-limit GB`.
 - `geoknit export file.geoknit [-o out.py]` writes the workflow as a Python
   script (section 10), by default next to the workflow with a `.py` suffix.
   Warnings and errors go to stderr; the exit code is 0 on success, 1

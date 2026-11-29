@@ -148,6 +148,69 @@ def test_run_reports_errors_with_exit_code_1(
     assert not (tmp_path / ".geoknit").exists()
 
 
+def _disabled_branch(tmp_path: Path, *, fail: bool = False) -> Path:
+    """The ``_workflow`` plus a second Upper (n5), disabled, with a Panel (n6) on it."""
+    from geoknit.core.graph import INLINE, PARAM_PANEL
+    from geoknit.core.workflow import load_workflow, save_workflow
+
+    path = _workflow(tmp_path, fail=fail)
+    g = load_workflow(path)
+    up = g.add_component(INLINE, source=UPPER).id
+    panel = g.add_component(PARAM_PANEL).id
+    g.add_wire("n1", "value", up, "text")
+    g.add_wire(up, "upper", panel, "data")
+    g.set_enabled(up, False)
+    save_workflow(g, path)
+    return path
+
+
+def test_run_skips_a_disabled_branch_with_exit_code_0(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Change 05, section 5: skips caused by a disabled node do not fail the run."""
+    path = _disabled_branch(tmp_path)
+    assert main(["run", "--no-cache", str(path)]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines() == [
+        "--- Panel n3 ---",
+        "HELLO",
+        "--- Panel n4 ---",
+        "(empty)",
+        "--- Panel n6 ---",
+        "(skipped: input from Upper (n5), which is disabled)",
+    ]
+    assert "1 ran · 0 from cache · 0 failed · 0 skipped" in err
+    assert "1 disabled · 1 skipped (disabled upstream)" in err
+    assert "upper-casing" in err and err.count("upper-casing") == 1  # n5 never ran
+
+
+def test_run_with_a_disabled_branch_and_an_error_exits_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _disabled_branch(tmp_path, fail=True)
+    assert main(["run", "--no-cache", str(path)]) == 1
+    out, err = capsys.readouterr()
+    assert "skipped: upstream n2 failed" in out
+    assert "1 skipped (disabled upstream)" in err
+
+
+@pytest.mark.parametrize("mode", ["manual", "auto"])
+def test_run_ignores_the_run_mode(
+    tmp_path: Path, mode: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``view.run_mode`` is for the canvas; ``geoknit run`` runs everything (change 05)."""
+    import json
+
+    path = _workflow(tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["view"]["run_mode"] = mode
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", "--no-cache", str(path)]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines()[:2] == ["--- Panel n3 ---", "HELLO"]
+    assert "1 ran · 0 from cache" in err
+
+
 def test_run_refuses_a_missing_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["run", str(tmp_path / "nope.geoknit")]) == 1
     assert "cannot open" in capsys.readouterr().err

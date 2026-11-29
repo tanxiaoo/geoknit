@@ -147,7 +147,8 @@ def run_workflow(
     use_cache: bool = True,
     cache_limit_gb: float = 10.0,
 ) -> int:
-    """``geoknit run``: 0 when every node succeeded, 1 otherwise, 130 on Ctrl+C."""
+    """``geoknit run``: 0 when every node succeeded (skips caused by disabled nodes do
+    not count), 1 otherwise, 130 on Ctrl+C."""
     from geoknit.components.registry import default_registry
     from geoknit.core.cache import DiskCache
     from geoknit.core.executor import Event
@@ -196,7 +197,10 @@ def run_workflow(
         if node.component != PARAM_PANEL:
             continue
         print(f"--- Panel {nid} ---", file=out)
-        if nid in ex.errors:
+        reason = ex.solver.disabled_message(nid)
+        if reason is not None:  # a disabled node upstream (change 05, section 5)
+            print(f"(skipped: {reason})", file=out)
+        elif nid in ex.errors:
             print(f"({ex.errors[nid]})", file=out)
         elif not graph.wires_into(nid):
             print("(empty)", file=out)
@@ -204,11 +208,17 @@ def run_workflow(
             print(ex.summaries.get(nid, {}).get("data", ""), file=out)
 
     ran = [n for n in report.ran if not graph.nodes[n].is_param]  # components only
-    print(
+    summary = (
         f"geoknit: {len(ran)} ran · {len(report.cached)} from cache · "
-        f"{len(report.failed)} failed · {len(report.skipped)} skipped",
-        file=err,
+        f"{len(report.failed)} failed · {len(report.skipped)} skipped"
     )
+    if report.disabled:  # never run; they do not change the exit code
+        off = [n for n in report.disabled if not graph.nodes[n].enabled]
+        summary += (
+            f" · {len(off)} disabled · "
+            f"{len(report.disabled) - len(off)} skipped (disabled upstream)"
+        )
+    print(summary, file=err)
     return 0 if report.ok else 1
 
 

@@ -112,6 +112,10 @@ class NodePatch(BaseModel):
         default=None,
         description="Value List: `[{label, value}]`; the output is Number when every value is one",
     )
+    enabled: bool | None = Field(
+        default=None,
+        description="`false` disables the node (components, Map Layer, Map Viewer; change 05)",
+    )
     size: list[float] | None = Field(default=None, description="Panel [width, height]")
     map: dict[str, Any] | None = Field(
         default=None,
@@ -132,6 +136,9 @@ class ViewBody(BaseModel):
     display: Literal["text", "icon"] | None = None
     zoom: float | None = None
     offset: list[float] | None = None
+    run_mode: str | None = Field(
+        default=None, description="`auto` or `manual` (change 05); anything else answers 400"
+    )
 
 
 class WireBody(BaseModel):
@@ -157,6 +164,11 @@ class OpenBody(BaseModel):
 class DeleteBody(BaseModel):
     nodes: list[str] = Field(default_factory=list)
     wires: list[WireBody] = Field(default_factory=list)
+
+
+class EnableBody(BaseModel):
+    nodes: list[str] = Field(description="node ids (components, Map Layer, Map Viewer)")
+    enabled: bool
 
 
 class MoveBody(BaseModel):
@@ -299,7 +311,8 @@ def create_app(
 
     @app.patch("/api/view", tags=["graph"])
     def view(body: ViewBody) -> dict[str, Any]:
-        """Canvas view saved with the workflow: Show as Text | Icon, zoom, offset."""
+        """Canvas view saved with the workflow: Show as Text | Icon, zoom, offset, and
+        the run mode Auto | Manual (switching to Auto counts as an edit)."""
         return session.set_view({k: getattr(body, k) for k in body.model_fields_set})
 
     @app.post("/api/nodes", status_code=201, tags=["graph"])
@@ -309,7 +322,8 @@ def create_app(
     @app.patch("/api/nodes/{node_id}", tags=["graph"])
     def patch_node(node_id: str, body: NodePatch) -> dict[str, Any]:
         """Change settings, source, ports, position, display, a Params value, slider limits,
-        integer mode or Value List options."""
+        integer mode, Value List options, or ``enabled`` (one undo step; Params nodes
+        cannot be disabled)."""
         changes = {k: getattr(body, k) for k in body.model_fields_set}
         if body.ports is not None:
             changes["ports"] = body.ports.model_dump(exclude_none=True)
@@ -348,6 +362,12 @@ def create_app(
     def delete(body: DeleteBody) -> None:
         """Remove several nodes and wires as one undo step."""
         session.delete(body.nodes, [(*w.src, *w.dst) for w in body.wires])
+
+    @app.post("/api/enable", tags=["graph"])
+    def enable(body: EnableBody) -> dict[str, Any]:
+        """Enable or disable several nodes as one undo step (Ctrl+E). A disabled node
+        never runs and the nodes downstream are skipped; Params nodes answer 400."""
+        return {"nodes": session.enable(body.nodes, body.enabled), "enabled": body.enabled}
 
     @app.patch("/api/positions", tags=["graph"])
     def move(body: MoveBody) -> dict[str, Any]:

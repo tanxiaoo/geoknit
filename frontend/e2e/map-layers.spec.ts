@@ -39,6 +39,8 @@ test("a Map Layer and a raw wire on one map; a new class colour redraws it witho
     }),
   );
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   await expect(page.getByTestId("worker-status")).toContainText("idle");
   const g0 = await graph(page);
   await api(page, "POST", "/api/delete", { nodes: Object.keys(g0.nodes), wires: [] });

@@ -4,7 +4,7 @@ import { useCategoryColour, useStore } from "../../store";
 import { strings } from "../../strings";
 import { carriesList, needsRun, portTypes } from "../../types";
 import { Port } from "./Port";
-import type { GkNode } from "./kinds";
+import { disabledClass, type GkNode } from "./kinds";
 
 /** Grasshopper-style node: inputs left, coloured strip with name or icon, outputs right. */
 export function ComponentNode({ id, data, selected }: NodeProps<GkNode>) {
@@ -19,10 +19,17 @@ export function ComponentNode({ id, data, selected }: NodeProps<GkNode>) {
   const state = view.state ?? "never_run";
   return (
     <div
-      className={`gk-node gk-comp gk-state-${state}${selected ? " gk-selected" : ""}`}
+      className={`gk-node gk-comp gk-state-${state}${disabledClass(view)}${selected ? " gk-selected" : ""}`}
       data-testid={`node-${id}`}
       data-state={state}
-      title={state === "error" || state === "skipped" ? error : undefined}
+      data-disabled={view.enabled === false ? "true" : undefined}
+      title={
+        view.enabled === false
+          ? strings.disabledHint
+          : state === "error" || state === "skipped"
+            ? error
+            : undefined
+      }
     >
       {needsRun(state) && <span className="gk-dot" />}
       <div className="gk-col gk-inputs">

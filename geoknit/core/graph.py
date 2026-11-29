@@ -357,6 +357,8 @@ def merge_style(current: dict[str, Any], change: Any) -> dict[str, Any]:
 
 DISPLAYS = ("default", "text", "icon")
 
+DISABLE_PARAMS_MSG = "Params nodes cannot be disabled"
+
 ChangeListener = Callable[[set[str], set[str]], None]
 """Called with (changed node ids, removed node ids) after each mutation."""
 
@@ -392,6 +394,9 @@ class Node:
     """Value List: ``[{label, value}]``."""
     style: dict[str, Any] = field(default_factory=dict)
     """Map Layer: values of its unwired style inputs and ``field`` (``check_style``)."""
+    enabled: bool = True
+    """``False``: the node never runs and its downstream is skipped (change 05,
+    section 5). Components, Map Layer and Map Viewer only (``can_disable``)."""
     extra: dict[str, Any] = field(default_factory=dict)
     """Unknown keys from the workflow file, written back unchanged."""
     spec: ComponentSpec | None = None
@@ -406,6 +411,11 @@ class Node:
     def is_view(self) -> bool:
         """Map Layer or Map Viewer: shows results, never runs (change 03, section 4)."""
         return self.component in VIEW_NODES
+
+    @property
+    def can_disable(self) -> bool:
+        """Components, Map Layer and Map Viewer; not the other Params nodes."""
+        return not self.is_param or self.is_view
 
     @property
     def inputs(self) -> dict[str, Port]:
@@ -724,6 +734,17 @@ class Graph:
         if node.component != PARAM_LAYER:
             raise GraphError(f"{node.title} is not a Map Layer")
         node.style = merge_style(node.style, change)
+
+    def set_enabled(self, node_id: str, enabled: bool) -> None:
+        """Enable or disable a node (change 05, section 5). It changes results: the
+        node and its downstream go out of date (or disabled / skipped)."""
+        node = self.node(node_id)
+        if not node.can_disable:
+            raise GraphError(DISABLE_PARAMS_MSG)
+        if node.enabled == bool(enabled):
+            return
+        node.enabled = bool(enabled)
+        self._changed(changed=[node_id])
 
     # ── edits that do not change results ──
     def set_position(self, node_id: str, position: Iterable[float]) -> None:

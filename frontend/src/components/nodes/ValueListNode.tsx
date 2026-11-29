@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { List, X } from "lucide-react";
 import type { ValueOption } from "../../apiTypes";
-import { store } from "../../store";
+import { store, useParamWindow } from "../../store";
 import { strings } from "../../strings";
 import { needsRun, portTypes } from "../../types";
 import { parseNumber } from "../window/values";
@@ -21,6 +21,7 @@ export function ValueListNode({ id, data, selected }: NodeProps<GkNode>) {
   const options = view.options ?? [];
   const index = optionIndex(options, view.value);
   const [open, setOpen] = useState(false);
+  useParamWindow(id, useCallback(() => setOpen(true), []));
   const state = view.state ?? "never_run";
   const out = view.outputs[0];
   return (

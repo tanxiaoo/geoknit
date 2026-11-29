@@ -13,6 +13,7 @@ export function CanvasToolbar() {
   const running = useStore((s) => s.status?.worker === "running");
   const canUndo = useStore((s) => s.graph?.can_undo ?? false);
   const canRedo = useStore((s) => s.graph?.can_redo ?? false);
+  const runMode = useStore((s) => s.graph?.run_mode ?? "auto");
   const recovery = useStore((s) => (s.graph?.recovery ?? false) && (s.graph?.trusted ?? true));
 
   return (
@@ -61,6 +62,22 @@ export function CanvasToolbar() {
       </div>
       <span className="gk-hint">{strings.canvasHint}</span>
       <div className="gk-spacer" />
+      <div className="gk-toggle" title={strings.runMode} data-testid="run-mode">
+        {(["auto", "manual"] as const).map((m) => (
+          <button
+            key={m}
+            className={runMode === m ? "gk-on" : ""}
+            onClick={() => {
+              if (runMode !== m) void store.setRunMode(m);
+            }}
+            disabled={!trusted}
+            title={m === "auto" ? strings.runAutoTip : strings.runManualTip}
+            data-testid={`run-${m}`}
+          >
+            {m === "auto" ? strings.runAuto : strings.runManual}
+          </button>
+        ))}
+      </div>
       {recovery ? (
         <div className="gk-banner gk-banner-recovery" data-testid="recovery">
           {strings.recoveryFound}
@@ -75,6 +92,11 @@ export function CanvasToolbar() {
         <div className="gk-banner gk-banner-trust">
           {strings.untrusted}
           <button onClick={() => void store.trust()}>{strings.trust}</button>
+        </div>
+      ) : running && runMode === "auto" ? (
+        <div className="gk-banner" data-testid="banner">
+          <span className="gk-dot-inline" />
+          <span data-testid="banner-text">{strings.autoRunning}</span>
         </div>
       ) : (
         outOfDate > 0 &&

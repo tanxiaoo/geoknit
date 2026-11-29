@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from geoknit.components.registry import default_registry
+from geoknit.server import session as session_module
 from geoknit.server.app import create_app
 
 
@@ -17,6 +18,22 @@ def make_client(project: Path, trust_file: Path) -> TestClient:
         trust_file=trust_file,
     )
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_auto_runs() -> Iterator[None]:
+    """Workflows are in Auto by default (change 05), but these tests drive runs by
+    hand: Auto starts nothing unless a test asks for it (``auto_runs``). Session
+    scope, so module-scoped clients are covered too."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(session_module, "AUTO_RUNS", False)
+        yield
+
+
+@pytest.fixture
+def auto_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let Auto start runs, as the server does."""
+    monkeypatch.setattr(session_module, "AUTO_RUNS", True)
 
 
 @pytest.fixture

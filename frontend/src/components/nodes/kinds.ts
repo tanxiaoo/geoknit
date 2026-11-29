@@ -36,4 +36,9 @@ export function nodeKind(view: NodeView): NodeKind {
   return (KINDS as Record<string, NodeKind>)[view.component] ?? "component";
 }
 
+/** The disabled look (change 05, section 5): " gk-node--disabled", or "" when enabled. */
+export function disabledClass(view: NodeView): string {
+  return view.enabled === false ? " gk-node--disabled" : "";
+}
+
 export const PANEL_SIZE: [number, number] = [220, 120];

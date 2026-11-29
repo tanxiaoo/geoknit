@@ -53,6 +53,8 @@ test.describe.serial("theme screenshots", () => {
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
     await page.goto("/");
+    // this spec runs by hand; new workflows are in Auto (change 05)
+    await page.request.patch("/api/view", { data: { run_mode: "manual" } });
     await expect(page.getByTestId("worker-status")).toContainText("idle");
 
     // a clean canvas: no nodes, no groups, text display, as the example ships

@@ -18,6 +18,7 @@ import { store, useStore } from "../store";
 import { strings } from "../strings";
 import {
   carriesList,
+  enableToggle,
   needsRun,
   PARAM_PANEL,
   PARAM_TEXT,
@@ -39,6 +40,7 @@ import { TextNode } from "./nodes/TextNode";
 import { ToggleNode } from "./nodes/ToggleNode";
 import { ValueListNode } from "./nodes/ValueListNode";
 import { Groups } from "./Groups";
+import { RadialMenu } from "./RadialMenu";
 import { SearchPopup } from "./SearchPopup";
 import { TypedEdge, type GkEdge } from "./TypedEdge";
 
@@ -122,6 +124,7 @@ function toEdges(graph: GraphView, previous: GkEdge[]): GkEdge[] {
         colour: PORT_COLOURS[portTypes(graph, w.from[0], "out", w.from[1])[0]],
         list: portList(graph, w.from[0], "out", w.from[1]),
         faded: needsRun(graph.nodes[w.to[0]]?.state),
+        disabled: graph.nodes[w.from[0]]?.enabled === false,
       },
     };
   });
@@ -132,6 +135,36 @@ function edgeWire(e: GkEdge): { from: [string, string]; to: [string, string] } {
     from: [e.source, portName(e.sourceHandle)],
     to: [e.target, portName(e.targetHandle)],
   };
+}
+
+/** The right-click "Disable (Ctrl+E)" / "Enable (Ctrl+E)" item: what Ctrl+E would do to
+ * the right-clicked node (or the selection it is in); greyed for Params nodes. */
+export function EnableItem({
+  graph,
+  targets,
+  onDone,
+}: {
+  graph: GraphView | null;
+  targets: string[];
+  onDone: () => void;
+}) {
+  const views = targets.map((id) => graph?.nodes[id]).filter((v) => v !== undefined);
+  const change = enableToggle(views);
+  const label = change && change.enabled ? strings.enableNode : strings.disableNode;
+  return (
+    <button
+      disabled={!change}
+      title={change ? undefined : strings.cannotDisable}
+      onClick={() => {
+        onDone();
+        if (change) void store.setEnabled(change.nodes, change.enabled);
+      }}
+      data-testid="menu-enable"
+      data-enable={change ? String(change.enabled) : undefined}
+    >
+      {strings.shortcut(label, "Ctrl+E")}
+    </button>
+  );
 }
 
 interface Search {
@@ -147,6 +180,9 @@ interface Menu {
   group?: number;
 }
 
+/** A middle press that moves less than this (px) is a click (radial menu), not a pan. */
+const MIDDLE_CLICK_PX = 4;
+
 export function Canvas() {
   const graph = useStore((s) => s.graph);
   const flow = useReactFlow<GkNode, GkEdge>();
@@ -155,6 +191,8 @@ export function Canvas() {
   const [drag, setDrag] = useState<DragFrom | null>(null);
   const [search, setSearch] = useState<Search | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [radial, setRadial] = useState<{ x: number; y: number; nodeId: string } | null>(null);
+  const closeRadial = useCallback(() => setRadial(null), []);
   const wrapper = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
   const groups = useStore((s) => s.graph?.workflow.groups ?? NO_GROUPS);
@@ -190,7 +228,7 @@ export function Canvas() {
     [],
   );
 
-  // ── keyboard (SPEC 8): Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+G, Ctrl+S ──
+  // ── keyboard (SPEC 8): Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+G, Ctrl+E, Ctrl+S ──
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
@@ -211,6 +249,7 @@ export function Canvas() {
       else if (key === "c") store.copy(selected);
       else if (key === "v") void store.paste(pointer.current ?? undefined);
       else if (key === "g") void store.group(selected);
+      else if (key === "e") void store.toggleEnabled(selected);
       else return;
       e.preventDefault();
     };
@@ -226,6 +265,36 @@ export function Canvas() {
     const rect = wrapper.current?.getBoundingClientRect();
     return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
   };
+
+  // ── middle click on a node: the radial menu (change 05, section 4) ──
+  // React Flow pans on a middle drag, also one started on a node (`panOnDrag={[1]}`); a
+  // press and release that moved less than MIDDLE_CLICK_PX open the menu instead. The
+  // press is preventDefault-ed: no Windows autoscroll, no Linux primary-selection paste.
+  // d3-zoom stops the press and the release from propagating, so both are caught early.
+  const middle = useRef<{ x: number; y: number; nodeId: string | null } | null>(null);
+  const onMouseDownCapture = (e: React.MouseEvent) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    const el = (e.target as Element).closest(".react-flow__node");
+    middle.current = { x: e.clientX, y: e.clientY, nodeId: el?.getAttribute("data-id") ?? null };
+  };
+  useEffect(() => {
+    const onUp = (e: MouseEvent) => {
+      const m = middle.current;
+      if (e.button !== 1 || !m) return;
+      middle.current = null;
+      if (!m.nodeId || Math.hypot(e.clientX - m.x, e.clientY - m.y) >= MIDDLE_CLICK_PX) return;
+      const rect = wrapper.current?.getBoundingClientRect();
+      setMenu(null);
+      setRadial({
+        x: e.clientX - (rect?.left ?? 0),
+        y: e.clientY - (rect?.top ?? 0),
+        nodeId: m.nodeId,
+      });
+    };
+    window.addEventListener("mouseup", onUp, true);
+    return () => window.removeEventListener("mouseup", onUp, true);
+  }, []);
 
   // ── wiring ──
   const onConnectStart = useCallback(
@@ -359,6 +428,7 @@ export function Canvas() {
         }
         onMouseLeave={() => (pointer.current = null)}
         onPointerDown={hideTip}
+        onMouseDownCapture={onMouseDownCapture}
         data-testid="canvas"
       >
         <ReactFlow<GkNode, GkEdge>
@@ -396,7 +466,10 @@ export function Canvas() {
             e.preventDefault();
             setMenu({ ...local(e.clientX, e.clientY), nodeId: n.id });
           }}
-          onPaneClick={() => setMenu(null)}
+          onPaneClick={() => {
+            setMenu(null);
+            setRadial(null);
+          }}
           deleteKeyCode={["Delete", "Backspace"]}
           panOnDrag={[1]}
           selectionOnDrag
@@ -426,6 +499,14 @@ export function Canvas() {
             onClose={() => setSearch(null)}
           />
         )}
+        {radial && graph?.nodes[radial.nodeId] && (
+          <RadialMenu
+            view={graph.nodes[radial.nodeId]}
+            x={radial.x}
+            y={radial.y}
+            onClose={closeRadial}
+          />
+        )}
         {menu && (
           <div className="gk-popover gk-menu" style={{ left: menu.x, top: menu.y }}>
             {menu.group !== undefined ? (
@@ -443,6 +524,11 @@ export function Canvas() {
                 <button onClick={() => runToHere(menu.nodeId!)} data-testid="menu-run-to-here">
                   {strings.runToHere}
                 </button>
+                <EnableItem
+                  graph={graph}
+                  targets={menuTargets(menu.nodeId!)}
+                  onDone={() => setMenu(null)}
+                />
                 <button
                   onClick={() => {
                     setMenu(null);

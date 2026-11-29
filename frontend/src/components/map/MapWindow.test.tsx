@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ColormapJson, GraphView, MapLayer, MapView, NodeView } from "../../apiTypes";
 import { paramEntry } from "../../testFixtures";
 import { initialState, store } from "../../store";
+import { strings } from "../../strings";
 import { nodeKind } from "../nodes/kinds";
 import {
   BASEMAP_PAINT,
@@ -118,6 +119,7 @@ const viewer: NodeView = {
   state: "done",
   position: [0, 0],
   display: "default",
+  enabled: true,
   inputs: [{ name: "layers", type: "Raster", types: ["Raster", "Vector", "Layer"], access: "list" }],
   outputs: [],
   map: {},
@@ -135,6 +137,7 @@ function graphWith(node: NodeView): GraphView {
     can_undo: false,
     can_redo: false,
     recovery: false,
+    run_mode: "auto",
   };
 }
 
@@ -564,5 +567,45 @@ describe("map layers from Map Layers (change 03)", () => {
     expect(read.mock.calls.length).toBe(before);
     await act(async () => store.applyEvent({ type: "map_changed", node: "n40", viewers: ["n30"] }));
     expect(read.mock.calls.length).toBe(before + 1);
+  });
+
+  test("a layer whose source is disabled is greyed, says so, and is not drawn", async () => {
+    const off: MapLayer = {
+      ...classes,
+      key: null,
+      status: "disabled",
+      message: "source disabled",
+      type: null,
+      raster: undefined,
+      locked: [],
+      disabled: true,
+    };
+    await open([off, points]);
+    const item = screen.getByTestId("layer-n4.classes");
+    expect(item.dataset.status).toBe("disabled");
+    expect(item.dataset.disabled).toBe("true");
+    expect(item.className).toContain("gk-map-layer--disabled");
+    expect(screen.getByTestId("layer-disabled-n4.classes").textContent).toBe(
+      strings.layerSourceDisabled,
+    );
+    expect((screen.getByTestId("layer-visible-n4.classes") as HTMLInputElement).disabled).toBe(true);
+    // the other layer still shows; no tiles or GeoJSON for the disabled one
+    const drawn = canvas.props?.layers as { id: string }[];
+    expect(drawn.map((l) => l.id)).toEqual(["n10.test"]);
+    expect(screen.getByTestId("layer-n10.test").className).not.toContain("gk-map-layer--disabled");
+  });
+
+  test("a disabled Map Viewer says so and draws no layers", async () => {
+    vi.spyOn(store.api, "mapView").mockResolvedValue({ ...mapView([]), disabled: true });
+    store.set({
+      graph: graphWith({ ...viewer, enabled: false, state: "disabled" }),
+      mapNode: viewer.id,
+    });
+    await act(async () => {
+      render(<MapWindow />);
+    });
+    expect(screen.getByTestId("map-disabled").textContent).toBe(strings.mapDisabled);
+    expect(screen.queryByText(strings.noLayers)).toBeNull();
+    expect(canvas.props?.layers).toEqual([]);
   });
 });

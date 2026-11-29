@@ -144,6 +144,8 @@ test.describe.serial("canvas", () => {
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
     await page.goto("/");
+    // this spec runs by hand; new workflows are in Auto (change 05)
+    await page.request.patch("/api/view", { data: { run_mode: "manual" } });
     await expect(page.getByTestId("worker-status")).toContainText("idle");
   });
 

@@ -42,6 +42,8 @@ test("a list output is a double line, refused by an item input, shown by a Panel
   page,
 }) => {
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   await expect(page.getByTestId("worker-status")).toContainText("idle");
   const g = (await api(page, "GET", "/api/graph")) as { nodes: Record<string, unknown> };
   await api(page, "POST", "/api/delete", { nodes: Object.keys(g.nodes), wires: [] });

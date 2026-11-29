@@ -3,7 +3,7 @@
 // Every edit goes to the API and is followed by a fresh GET /api/graph, so the
 // canvas always shows what the server holds (it is local and cheap).
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, api as defaultApi, type Api } from "./api";
 import type {
   ComponentEntry,
@@ -17,6 +17,7 @@ import type {
   NodeState,
   NamedRamps,
   PanelView,
+  RunMode,
   RunReport,
   ServerEvent,
   Status,
@@ -25,7 +26,7 @@ import type {
 } from "./apiTypes";
 import { strings } from "./strings";
 import { applyThemeSetting, pageThemeSetting, type ThemeSetting } from "./theme";
-import { categoryColour } from "./types";
+import { categoryColour, enableToggle } from "./types";
 
 export interface Toast {
   id: number;
@@ -79,6 +80,9 @@ export interface AppState {
   colormapNode: string | null;
   /** The Map Layer whose style window is open (change 03, section 3). */
   layerNode: string | null;
+  /** A Slider, Number, Value List or Color Swatch asked to open its own window (the
+   * radial menu's Settings / Code, change 05 section 4); the node takes and clears it. */
+  paramWindow: string | null;
   /** The named colormap ramps (`GET /api/colormaps`), loaded when a Colormap node needs them. */
   ramps: NamedRamps | null;
   /** The user's theme setting (`GET /api/settings`, change 02). */
@@ -116,6 +120,7 @@ export const initialState: AppState = {
   mapVersion: 0,
   colormapNode: null,
   layerNode: null,
+  paramWindow: null,
   ramps: null,
   theme: "system",
 };
@@ -172,7 +177,14 @@ export function reduceEvent(state: AppState, ev: ServerEvent): AppState {
   switch (ev.type) {
     case "states":
       return g
-        ? { ...state, graph: { ...withStates(g, ev.states), out_of_date: ev.out_of_date } }
+        ? {
+            ...state,
+            graph: {
+              ...withStates(g, ev.states),
+              out_of_date: ev.out_of_date,
+              run_mode: ev.run_mode,
+            },
+          }
         : state;
     case "started":
       return {
@@ -192,7 +204,8 @@ export function reduceEvent(state: AppState, ev: ServerEvent): AppState {
       delete paging[ev.node]; // a new result: fetched again when a Panel pages it
       return {
         ...state,
-        graph: g ? withStates(g, { [ev.node]: "done" }) : g,
+        // stale: the node changed while it ran; it stays out of date (change 05, 3)
+        graph: g ? withStates(g, { [ev.node]: ev.stale ? "out_of_date" : "done" }) : g,
         summaries: { ...state.summaries, [ev.node]: ev.outputs },
         views: { ...state.views, [ev.node]: ev.views ?? {} },
         paging,
@@ -207,7 +220,12 @@ export function reduceEvent(state: AppState, ev: ServerEvent): AppState {
       delete views[ev.node];
       return {
         ...state,
-        graph: g ? withStates(g, { [ev.node]: ev.type === "error" ? "error" : "skipped" }) : g,
+        // stale: the node changed while it ran; it stays out of date (change 05, 3)
+        graph: g
+          ? withStates(g, {
+              [ev.node]: ev.stale ? "out_of_date" : ev.type === "error" ? "error" : "skipped",
+            })
+          : g,
         errors: { ...state.errors, [ev.node]: ev.traceback },
         summaries,
         views,
@@ -459,6 +477,11 @@ export class Store {
     this.set({ layerNode: null });
   }
 
+  /** The small window of a Slider, Value List or Color Swatch, or a Number's field. */
+  openParamWindow(id: string): void {
+    this.set({ paramWindow: id });
+  }
+
   /** Test: run this component only, using cached inputs. */
   async test(id: string): Promise<void> {
     try {
@@ -625,6 +648,19 @@ export class Store {
     if (this.state.graph?.can_redo) await this.mutate(() => this.api.redo());
   }
 
+  /** Enable or disable nodes (one undo step, change 05). */
+  async setEnabled(ids: string[], enabled: boolean): Promise<void> {
+    if (ids.length) await this.mutate(() => this.api.enable(ids, enabled));
+  }
+
+  /** Ctrl+E: Params nodes are left out; any enabled → all disabled, else all enabled. */
+  async toggleEnabled(ids: string[]): Promise<void> {
+    const g = this.state.graph;
+    if (!g) return;
+    const change = enableToggle(ids.map((id) => g.nodes[id]).filter((v) => v !== undefined));
+    if (change) await this.setEnabled(change.nodes, change.enabled);
+  }
+
   // ── clipboard and groups ──
   copy(ids: string[]): void {
     const g = this.state.graph;
@@ -697,6 +733,11 @@ export class Store {
 
   async setDisplay(display: Exclude<Display, "default">): Promise<void> {
     await this.mutate(() => this.api.patchView({ display }));
+  }
+
+  /** Auto | Manual (change 05): saved in the workflow's view. */
+  async setRunMode(run_mode: RunMode): Promise<void> {
+    await this.mutate(() => this.api.patchView({ run_mode }));
   }
 
   // ── running ──
@@ -782,4 +823,14 @@ export function useStore<T>(select: (s: AppState) => T, s: Store = store): T {
 export function useCategoryColour(category: string | null | undefined): string {
   const tabs = useStore((s) => s.tabs);
   return categoryColour(tabs, category);
+}
+
+/** Open a Params node's own window when the radial menu asks for it (`openParamWindow`). */
+export function useParamWindow(id: string, open: () => void): void {
+  const asked = useStore((s) => s.paramWindow === id);
+  useEffect(() => {
+    if (!asked) return;
+    store.set({ paramWindow: null });
+    open();
+  }, [asked, open]);
 }

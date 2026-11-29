@@ -1,6 +1,6 @@
-import { useState, type KeyboardEvent } from "react";
+import { useCallback, useState, type KeyboardEvent } from "react";
 import type { NodeProps } from "@xyflow/react";
-import { store } from "../../store";
+import { store, useParamWindow } from "../../store";
 import { strings } from "../../strings";
 import { needsRun } from "../../types";
 import { parseNumber } from "../window/values";
@@ -15,6 +15,7 @@ export function NumberNode({ id, data, selected }: NodeProps<GkNode>) {
   const value = typeof view.value === "number" ? view.value : 0;
   const integer = view.integer ?? false;
   const [editing, setEditing] = useState(false);
+  useParamWindow(id, useCallback(() => setEditing(true), []));
   const state = view.state ?? "never_run";
 
   const commit = (text: string) => {

@@ -13,6 +13,8 @@ test("Export .py writes the script next to the workflow and asks before replacin
   page,
 }) => {
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   const graph = (await api(page, "GET", "/api/graph")) as {
     workflow: { nodes: { id: string }[] };
   };

@@ -34,6 +34,8 @@ async function runAndWait(page: Page, body: unknown, done: string) {
 
 test("the Display tab holds Map Layer (Style) and Map Viewer (Map)", async ({ page }) => {
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   const res = await page.request.get("/api/components");
   const { tabs } = (await res.json()) as {
     tabs: { name: string; colour: string; groups: string[] }[];
@@ -66,6 +68,8 @@ test("a Map Layer is a view node: done with its data, restyled without a Run", a
     }),
   );
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   await expect(page.getByTestId("worker-status")).toContainText("idle");
   const g0 = await graph(page);
   await api(page, "POST", "/api/delete", { nodes: Object.keys(g0.nodes), wires: [] });

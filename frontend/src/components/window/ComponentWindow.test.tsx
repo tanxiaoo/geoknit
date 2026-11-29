@@ -31,6 +31,7 @@ function rf(extra: Partial<NodeView> = {}): NodeView {
     state: "out_of_date",
     position: [0, 0],
     display: "default",
+    enabled: true,
     category: "Model",
     inputs: [
       { name: "table", type: "Table", access: "item" },
@@ -67,6 +68,7 @@ function graphOf(nodes: NodeView[], wires: GraphView["workflow"]["wires"] = []):
     can_undo: false,
     can_redo: false,
     recovery: false,
+    run_mode: "auto",
   };
 }
 
@@ -77,6 +79,7 @@ const slider: NodeView = {
   state: "done",
   position: [0, 0],
   display: "default",
+  enabled: true,
   inputs: [],
   outputs: [{ name: "value", type: "Number", access: "item" }],
   value: 300,

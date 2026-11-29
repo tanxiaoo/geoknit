@@ -23,6 +23,7 @@ function node(id: string, extra: Partial<NodeView> = {}): NodeView {
     state: "never_run",
     position: [0, 0],
     display: "default",
+    enabled: true,
     inputs: [],
     outputs: [{ name: "value", type: "Text", access: "item" }],
     ...extra,
@@ -41,6 +42,7 @@ function graph(nodes: NodeView[], wires: GraphView["workflow"]["wires"] = []): G
     can_undo: false,
     can_redo: false,
     recovery: false,
+    run_mode: "auto",
   };
 }
 
@@ -214,6 +216,7 @@ describe("events from /ws", () => {
       type: "states",
       states: { n1: "out_of_date", n2: "out_of_date" },
       out_of_date: 2,
+      run_mode: "auto",
     });
     expect(s.graph?.nodes.n1.state).toBe("out_of_date");
     s = reduceEvent(s, { type: "started", node: "n1" });

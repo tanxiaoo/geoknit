@@ -18,6 +18,7 @@ function view(id: string, extra: Partial<NodeView> = {}): NodeView {
     state: "done",
     position: [0, 0],
     display: "text",
+    enabled: true,
     inputs: [],
     outputs: [],
     ...extra,
@@ -49,6 +50,7 @@ function graphOf(nodes: NodeView[]): GraphView {
     can_undo: false,
     can_redo: false,
     recovery: false,
+    run_mode: "auto",
   };
 }
 

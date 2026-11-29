@@ -67,6 +67,7 @@ function layerNode(style: MapLayerStyle, layer: MapLayerBuild | null): NodeView 
     state: "done",
     position: [0, 0],
     display: "default",
+    enabled: true,
     inputs: [
       { ...port("data", "Raster"), types: ["Raster", "Vector"] },
       port("colormap", "Colormap"),
@@ -109,6 +110,7 @@ const colormapNode: NodeView = {
   state: "out_of_date",
   position: [0, 0],
   display: "default",
+  enabled: true,
   inputs: [],
   outputs: [port("value", "Colormap")],
 };

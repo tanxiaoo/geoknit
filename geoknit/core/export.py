@@ -7,6 +7,9 @@
   the way ``geoknit run`` does.
 - ``geoknit.helpers`` (and ``geoknit.core.types``, which the helpers and
   ``ModelBundle`` need) is vendored into the script when it is used.
+- A disabled node and everything downstream of it are written as comments
+  (its function and its call), with one warning per disabled node (change 05,
+  section 5).
 """
 
 from __future__ import annotations
@@ -42,6 +45,7 @@ from geoknit.core.graph import (
     param_output,
 )
 from geoknit.core.layers import layer_name
+from geoknit.core.solver import disabled_message, disabled_sources, downstream
 from geoknit.core.workflow import relativize
 
 INDENT = "    "
@@ -258,6 +262,8 @@ class _Function:
     outputs: list[str]
     source: str
     imports: _Imports
+    disabled: bool = False
+    """Disabled, or downstream of a disabled node: written as comments."""
 
 
 class _Exporter:
@@ -270,6 +276,10 @@ class _Exporter:
         self.out_types: dict[tuple[str, str], tuple[str, ...]] = {}
         """Resolved output types (``like:`` outputs follow the graph, SPEC 4)."""
         self.warnings: list[str] = []
+        """Problems that make the script still need GeoKnit."""
+        self.off = disabled_sources(graph)
+        """Disabled nodes and their downstream: commented out (change 05, 5)."""
+        self.disabled_warnings = [self.disabled_warning(n) for n, s in self.off.items() if n == s]
         self.needs_as_text = False
         self.needs_capture = False
         self.needs_types = False
@@ -277,6 +287,54 @@ class _Exporter:
 
     def label(self, node: Node) -> str:
         return f"{node.id} {node.title}"
+
+    def disabled_warning(self, node_id: str) -> str:
+        """``n7 Reclassify is disabled: it and 3 nodes downstream are commented out``."""
+        count = sum(n in self.off for n in downstream(self.graph, node_id))
+        where = f"{self.label(self.graph.nodes[node_id])} is disabled"
+        if not count:
+            return f"{where}: it is commented out"
+        nodes = "node" if count == 1 else "nodes"
+        return f"{where}: it and {count} {nodes} downstream are commented out"
+
+    def off_note(self, node_id: str) -> str:
+        """`` (disabled, commented out)`` or `` (skipped: input from …, which is
+        disabled)`` for a node in ``off``; otherwise empty."""
+        source = self.off.get(node_id)
+        if source is None:
+            return ""
+        if source == node_id:
+            return " (disabled, commented out)"
+        return f" (skipped: {disabled_message(self.graph, source)})"
+
+    def disabled_function(self, node: Node) -> _Function:
+        """A disabled node's function (or one downstream of it), commented out. What
+        it would add to the script (helpers, warnings) is left out: it never runs."""
+        saved = (len(self.warnings), self.needs_as_text, self.needs_capture)
+        try:
+            fn = self.function(node)
+        except ExportError as exc:
+            outputs = list(node.outputs)
+            for port in outputs:
+                self.exprs[(node.id, port)] = f"{self.names[node.id]}_{port}"
+                self.out_types[(node.id, port)] = self.graph.output_types(node.id, port)
+            fn = _Function(node, "", [], outputs, f"(not exported: {exc})\n", _Imports())
+        fn.disabled = True
+        fn.source = comment_out(fn.source)
+        del self.warnings[saved[0] :]
+        self.needs_as_text, self.needs_capture = saved[1], saved[2]
+        return fn
+
+    def call(self, node: Node, fn: _Function) -> str:
+        """The function's call in ``main()``, wrapped when it is long."""
+        args = [f"{p}={self.wired_value(node, p)}" for p in fn.params]
+        targets = ", ".join(self.exprs[(node.id, p)] for p in fn.outputs)
+        lhs = f"{targets} = " if targets else ""
+        call = f"{lhs}{fn.name}({', '.join(args)})"
+        if len(INDENT + call) > LINE_LENGTH:
+            inner = "".join(f"{INDENT * 2}{a},\n" for a in args)
+            call = f"{lhs}{fn.name}(\n{inner}{INDENT})"
+        return call
 
     # ── inputs ──
     def wired_value(self, node: Node, port: str) -> str:
@@ -440,9 +498,11 @@ class _Exporter:
     def header_comment(self, node: Node) -> str:
         if node.component == "inline":
             where = f"inline, based on {node.based_on}" if node.based_on else "inline"
-            return f"# {node.id} · {node.title} ({where}, modified)\n"
-        version = f" {node.version}" if node.version else ""
-        return f"# {node.id} · {node.title} ({node.component}{version})\n"
+            head = f"# {node.id} · {node.title} ({where}, modified)"
+        else:
+            version = f" {node.version}" if node.version else ""
+            head = f"# {node.id} · {node.title} ({node.component}{version})"
+        return head + self.off_note(node.id) + "\n"
 
     # ── assembling ──
     def run(self, workflow_name: str) -> ExportResult:
@@ -461,48 +521,50 @@ class _Exporter:
                 value = self.exprs[(wires[0].src, wires[0].src_port)] if wires else "None"
                 self.exprs[(nid, "data")] = value
                 self.out_types[(nid, "data")] = self.graph.output_types(nid, "data")
-                panel_values[nid] = value if wires else None
+                if nid not in self.off:  # a Panel downstream of a disabled node prints nothing
+                    panel_values[nid] = value if wires else None
             elif node.component == PARAM_LAYER:
-                steps.append(self.layer_comment(node))
+                steps.append(self.layer_comment(node) + self.off_note(nid))
                 # A Panel on a Map Layer prints this (the layer is not exported).
                 self.exprs[(nid, "layer")] = '"(Map Layer, not exported)"'
                 self.out_types[(nid, "layer")] = (types.TEXT,)
             elif node.component == PARAM_MAP:
-                steps.append(self.viewer_comment(node))
+                steps.append(self.viewer_comment(node) + self.off_note(nid))
+            elif nid in self.off:
+                fn = self.disabled_function(node)
+                functions.append(fn)
+                if not fn.name:  # its code could not be exported: only a note
+                    steps.append(f"# {self.label(node)}{self.off_note(nid)}")
+                    continue
+                saved = (self.needs_as_text, self.needs_capture)
+                steps.append(comment_out(self.call(node, fn), skip_indent=INDENT).rstrip("\n"))
+                self.needs_as_text, self.needs_capture = saved
             else:
                 fn = self.function(node)
                 functions.append(fn)
-                args = [f"{p}={self.wired_value(node, p)}" for p in fn.params]
-                targets = ", ".join(self.exprs[(nid, p)] for p in fn.outputs)
-                lhs = f"{targets} = " if targets else ""
-                call = f"{lhs}{fn.name}({', '.join(args)})"
-                if len(INDENT + call) > LINE_LENGTH:
-                    inner = "".join(f"{INDENT * 2}{a},\n" for a in args)
-                    call = f"{lhs}{fn.name}(\n{inner}{INDENT})"
-                steps.append(call)
+                steps.append(self.call(node, fn))
 
         # Panels print after the run, in node order, like ``geoknit run``.
         for nid, node in self.graph.nodes.items():
-            if node.component != PARAM_PANEL:
+            if node.component != PARAM_PANEL or nid not in panel_values:
                 continue
             value = panel_values[nid]
             panels.append(f'_panel("{nid}", {value})' if value else f'_panel("{nid}")')
 
+        active = [f for f in functions if not f.disabled]
         vendor: list[str] = []
-        used = set().union(*(f.imports.vendored for f in functions)) if functions else set()
+        used = set().union(*(f.imports.vendored for f in active)) if active else set()
         if any(m in HELPER_MODULES for m in used):
             vendor = list(VENDOR_FILES)
         elif used or panels or self.needs_as_text or self.needs_types:
             vendor = [TYPES_MODULE]
 
-        requires = sorted(
-            {r for f in functions for r in (f.node.spec.requires if f.node.spec else [])}
-        )
+        requires = sorted({r for f in active if f.node.spec for r in f.node.spec.requires})
         return ExportResult(
             script=self.assemble(
                 workflow_name, constants, functions, steps, panels, panel_values, vendor, requires
             ),
-            warnings=self.warnings,
+            warnings=self.warnings + self.disabled_warnings,
         )
 
     def assemble(
@@ -524,8 +586,9 @@ class _Exporter:
         if requires:
             doc.append(f"Needs these packages: {', '.join(requires)}.")
         doc.append("Relative paths resolve against the folder of this file.")
-        if self.warnings:
-            doc += ["", "Warnings:"] + [f"- {w}" for w in self.warnings]
+        notes = self.warnings + self.disabled_warnings
+        if notes:
+            doc += ["", "Warnings:"] + [f"- {w}" for w in notes]
         out = ['"""' + "\n".join(doc).replace('"""', "'''") + '\n"""\n', "\n"]
         out.append("from __future__ import annotations\n\n")
         if self.needs_capture:
@@ -563,6 +626,20 @@ class _Exporter:
         out.append(f"{INDENT}return {{{shown}}}\n")
         out.append(_MAIN_BLOCK)
         return re.sub(r"\n{4,}", "\n\n\n", "".join(out))
+
+
+def comment_out(text: str, skip_indent: str = "") -> str:
+    """``# `` before each line (``#`` alone on an empty one). Lines after the first
+    keep ``skip_indent`` before the ``#``: a call in ``main()`` whose first line gets
+    the indent when it is written."""
+    out = []
+    for n, line in enumerate(_lines(text)):
+        body = line.rstrip("\n")
+        if n and skip_indent and body.startswith(skip_indent):
+            out.append(f"{skip_indent}# {body[len(skip_indent) :]}".rstrip() + "\n")
+        else:
+            out.append(f"# {body}".rstrip() + "\n")
+    return "".join(out)
 
 
 def python_literal(value: Any) -> str:

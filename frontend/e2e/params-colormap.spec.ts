@@ -26,6 +26,8 @@ async function enter(page: Page, testId: string, text: string): Promise<void> {
 
 test("a 3-class colormap built in the editor is the same after save and reopen", async ({ page }) => {
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   await expect(page.getByTestId("worker-status")).toContainText("idle");
   const g = await graph(page);
   await api(page, "POST", "/api/delete", { nodes: Object.keys(g.nodes), wires: [] });
@@ -91,6 +93,8 @@ test("a 3-class colormap built in the editor is the same after save and reopen",
 test("a class table pasted into the editor replaces the classes", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   const g = await graph(page);
   const id = Object.keys(g.nodes).find((n) => (g.nodes[n].value as { kind?: string })?.kind);
   expect(id).toBeTruthy();
@@ -120,6 +124,8 @@ test("a class table pasted into the editor replaces the classes", async ({ page,
 
 test("custom stops: a drag is one patch, a click on the bar adds a stop", async ({ page }) => {
   await page.goto("/");
+  // this spec runs by hand; new workflows are in Auto (change 05)
+  await page.request.patch("/api/view", { data: { run_mode: "manual" } });
   const g = await graph(page);
   const id = Object.keys(g.nodes)[0];
   await page.getByTestId(`node-${id}`).dblclick();

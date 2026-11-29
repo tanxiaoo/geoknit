@@ -6,7 +6,8 @@ takes over. Events mirror the worker protocol of SPEC 6.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -45,10 +46,61 @@ class RunReport:
     """Nodes whose results came from the worker's memory or the disk cache."""
     failed: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    superseded: list[str] = field(default_factory=list)
+    """Nodes not run because an edit during the run changed them or a node upstream
+    of them in the run (change 05, section 3); they stay out of date and do not
+    make the run fail."""
+    disabled: list[str] = field(default_factory=list)
+    """Disabled nodes and the nodes skipped because of them (change 05, section 5):
+    never run, and kept apart from ``failed`` and ``skipped`` so ``ok`` ignores them."""
 
     @property
     def ok(self) -> bool:
         return not self.failed and not self.skipped
+
+
+SUPERSEDED_MSG = "skipped: changed during the run"
+
+
+class RunGuard:
+    """The superseded set of one run (change 05, section 3).
+
+    While a run is active, every edit adds the nodes it marks out of date
+    (``supersede``); deleting a node supersedes it and its children. Before
+    each node the runner asks ``check``: a superseded node, and every node
+    downstream of one in the run's snapshot (``parents``, taken when the run
+    started), is not run.
+    """
+
+    def __init__(self, plan: Iterable[str], parents: dict[str, list[str]]) -> None:
+        self.plan = list(plan)
+        self.parents = parents
+        self.superseded: set[str] = set()
+        """Nodes edits marked out of date (or deleted) since the run started."""
+        self.dropped: set[str] = set()
+        """Plan nodes skipped in this run because of that."""
+        self.generation = 0
+        """Edits seen during the run, so keys may have changed when above 0."""
+
+    @property
+    def edited(self) -> bool:
+        return self.generation > 0
+
+    def supersede(self, node_ids: Iterable[str]) -> None:
+        self.superseded.update(node_ids)
+        self.generation += 1
+
+    def check(self, node_id: str) -> bool:
+        """``True`` when ``node_id`` must not run; it is then recorded as dropped."""
+        if node_id in self.superseded or any(p in self.dropped for p in self.parents[node_id]):
+            self.dropped.add(node_id)
+            return True
+        return False
+
+
+def snapshot_parents(graph: Graph, plan: Iterable[str]) -> dict[str, list[str]]:
+    """Each plan node's parents as the graph has them now."""
+    return {nid: graph.parents(nid) for nid in plan}
 
 
 class _MissingInput(Exception):
@@ -65,11 +117,15 @@ class InProcessExecutor:
         *,
         base_dir: Path | None = None,
         on_event: EventFn | None = None,
+        lock: threading.RLock | None = None,
     ) -> None:
         self.graph = graph
         self.solver = solver or Solver(graph)
         self.base_dir = base_dir
         self.on_event = on_event
+        self.lock = lock if lock is not None else threading.RLock()
+        """Guards the graph and the states; a server shares its own lock here."""
+        self._guard: RunGuard | None = None
         self.results: dict[str, dict[str, Any]] = {}
         self.summaries: dict[str, dict[str, str]] = {}
         self.views: dict[str, dict[str, dict[str, Any]]] = {}
@@ -82,17 +138,41 @@ class InProcessExecutor:
         for n in removed:
             for store in (self.results, self.summaries, self.views, self.logs, self.errors):
                 store.pop(n, None)
+        if self._guard is not None:  # an edit during the run (a component's code, a thread)
+            self._guard.supersede(changed | removed)
+            for n in changed:
+                if n in self.graph.nodes:
+                    self._guard.supersede(self.solver.downstream(n))
 
     def _emit(self, kind: str, node_id: str, **data: Any) -> None:
         if self.on_event is not None:
             self.on_event(Event(kind, node_id, data))
 
     def run(self, mode: str = RUN_ALL, node_id: str | None = None) -> RunReport:
+        """Run the plan. It is fixed when the run starts; a node an edit changes
+        during the run is not run (``report.superseded``), as in the worker."""
         report = RunReport()
-        self.refresh_views()
-        for nid in self.solver.plan(mode, node_id):
-            self._run_node(self.graph.node(nid), report, test=mode == RUN_TEST)
+        with self.lock:
             self.refresh_views()
+            plan = self.solver.plan(mode, node_id)
+            report.disabled = self.solver.disabled_order()
+            guard = self._guard = RunGuard(plan, snapshot_parents(self.graph, plan))
+        try:
+            for nid in plan:
+                with self.lock:
+                    if guard.check(nid) or nid not in self.graph.nodes:
+                        guard.dropped.add(nid)
+                        report.superseded.append(nid)
+                        self.logs[nid] = [SUPERSEDED_MSG]
+                        self._emit("log", nid, line=SUPERSEDED_MSG)
+                        continue
+                    node = self.graph.node(nid)
+                self._run_node(node, report, test=mode == RUN_TEST)
+                with self.lock:
+                    self.refresh_views()
+        finally:
+            with self.lock:
+                self._guard = None
         return report
 
     def output(self, node_id: str, port: str) -> Any:

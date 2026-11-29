@@ -13,6 +13,7 @@ from geoknit.core.workflow import (
     FORMAT,
     WorkflowError,
     graph_from_dict,
+    graph_to_dict,
     load_workflow,
     save_workflow,
 )
@@ -143,3 +144,24 @@ def test_unknown_keys_survive_and_format_checks(tmp_path: Path) -> None:
         graph_from_dict({"nodes": []})
     with pytest.raises(WorkflowError, match="no library"):
         graph_from_dict({"format": 1, "nodes": [{"id": "n1", "component": "test/text/repeat"}]})
+
+
+@pytest.mark.parametrize("value", ["no", 0, 1, None, "false"])
+def test_enabled_must_be_a_boolean(value: object) -> None:
+    """``"enabled"`` is ``true`` or ``false`` (change 05); anything else is refused."""
+    g = Graph()
+    g.add_component(INLINE, source=LENGTH)
+    data = json.loads(json.dumps(graph_to_dict(g)))
+    data["nodes"][0]["enabled"] = value
+    with pytest.raises(WorkflowError, match='"enabled" must be true or false'):
+        graph_from_dict(data)
+
+
+def test_enabled_true_is_accepted_and_not_written() -> None:
+    g = Graph()
+    g.add_component(INLINE, source=LENGTH)
+    data = graph_to_dict(g)
+    data["nodes"][0]["enabled"] = True
+    loaded = graph_from_dict(data)
+    assert loaded.nodes[data["nodes"][0]["id"]].enabled
+    assert "enabled" not in graph_to_dict(loaded)["nodes"][0]

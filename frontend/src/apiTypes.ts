@@ -12,7 +12,15 @@ export type PortType =
   | "Colormap"
   | "Layer"
   | "Any";
-export type NodeState = "never_run" | "out_of_date" | "running" | "done" | "error" | "skipped";
+export type NodeState =
+  | "never_run"
+  | "out_of_date"
+  | "running"
+  | "done"
+  | "error"
+  | "skipped"
+  /** Switched off by the user; its downstream is `skipped` (change 05, section 5). */
+  | "disabled";
 export type Display = "default" | "text" | "icon";
 
 export interface PortView {
@@ -51,6 +59,8 @@ export interface NodeView {
   state: NodeState | null;
   position: [number, number];
   display: Display;
+  /** False for a disabled node (change 05, section 5); Params nodes are always enabled. */
+  enabled: boolean;
   inputs: PortView[];
   outputs: PortView[];
   value?: unknown;
@@ -117,8 +127,13 @@ export interface WireJson {
   to: [string, string];
 }
 
+/** Auto runs what an edit made out of date; Manual waits for Run (change 05). */
+export type RunMode = "auto" | "manual";
+
 export interface ViewJson {
   display?: "text" | "icon";
+  /** Missing means Auto. */
+  run_mode?: RunMode;
   zoom?: number;
   offset?: [number, number];
 }
@@ -151,6 +166,7 @@ export interface GraphView {
   can_redo: boolean;
   /** An autosave from an earlier session can be restored. */
   recovery: boolean;
+  run_mode: RunMode;
 }
 
 export interface ComponentEntry {
@@ -273,11 +289,20 @@ export interface RunReport {
   cached: string[];
   failed: string[];
   skipped: string[];
+  /** Nodes changed during the run, so not run in it (change 05, section 3). */
+  superseded?: string[];
+  /** Disabled nodes and the nodes skipped because of them (change 05, section 5). */
+  disabled?: string[];
   ok: boolean;
 }
 
 export type ServerEvent =
-  | { type: "states"; states: Record<string, NodeState>; out_of_date: number }
+  | {
+      type: "states";
+      states: Record<string, NodeState>;
+      out_of_date: number;
+      run_mode: RunMode;
+    }
   | { type: "started"; node: string }
   | { type: "log"; node: string; line: string }
   | {
@@ -287,9 +312,18 @@ export type ServerEvent =
       /** Per port, the Panel view of its value (change 01, section 11). */
       views: Record<string, PanelView>;
       cached: boolean;
+      /** The node changed while it ran: it stays out of date (change 05, section 3). */
+      stale?: boolean;
     }
-  | { type: "error" | "skipped"; node: string; traceback: string }
-  | { type: "run_finished"; report: RunReport | null; error?: string }
+  | {
+      type: "error" | "skipped";
+      node: string;
+      traceback: string;
+      /** The node changed, or was disabled, while it ran: it stays out of date
+       * (a `states` event follows with its state; change 05, section 3). */
+      stale?: boolean;
+    }
+  | { type: "run_finished"; report: RunReport | null; error?: string; auto?: boolean }
   | { type: "workflow_opened"; path: string }
   | { type: "node_changed"; node: string }
   /** A Map Layer's layer changed (style, or a Params node feeding it): redraw the Map
@@ -314,6 +348,7 @@ export interface NodePatch {
   ports?: { inputs: PortEdit[]; outputs: PortEdit[] };
   position?: [number, number];
   display?: Display;
+  enabled?: boolean;
   value?: unknown;
   min?: number;
   max?: number;
@@ -447,7 +482,14 @@ export interface VectorInfo {
   field?: FieldRange;
 }
 
-export type LayerStatus = "ready" | "not_run" | "no_cache" | "unsupported" | "error";
+export type LayerStatus =
+  | "ready"
+  | "not_run"
+  | "no_cache"
+  | "unsupported"
+  | "error"
+  /** Its source is disabled (directly, through a Map Layer, or upstream; change 05). */
+  | "disabled";
 
 export interface MapLayer {
   /** `<source node id>.<port>`, and `<source node id>.<port>[i]` for list elements */
@@ -465,9 +507,13 @@ export interface MapLayer {
   from_layer?: string | null;
   /** Style fields the Map Layer sets: read-only in the viewer, values in `style`. */
   locked?: (keyof LayerStyle)[];
+  /** Its source is disabled: status `disabled`, no tiles or GeoJSON (change 05). */
+  disabled?: boolean;
 }
 
 export interface MapView {
+  /** The Map Viewer itself is disabled: `layers` is empty (change 05). */
+  disabled?: boolean;
   basemap: Basemap;
   layers: MapLayer[];
   basemaps: Basemap[];

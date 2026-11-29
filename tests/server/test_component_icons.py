@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from geoknit.components.layout import PARAM_ICONS
+from geoknit.components.layout import PARAM_DESCRIPTIONS, PARAM_ICONS, param_entry
 from geoknit.components.registry import default_registry
 from geoknit.core.graph import PARAMS
 from geoknit.server.app import create_app
@@ -96,3 +96,10 @@ def test_builtin_and_params_icons_are_prefixed(tmp_path: Path) -> None:
     assert set(PARAM_ICONS) == set(PARAMS)
     for kind, icon in PARAM_ICONS.items():
         assert PREFIXED.match(icon), (kind, icon)
+
+
+def test_params_entries_have_a_description() -> None:
+    """The radial menu's Help shows it, as a header's ``description:`` (change 05, 4)."""
+    assert set(PARAM_DESCRIPTIONS) == set(PARAMS)
+    for kind in PARAMS:
+        assert param_entry(kind)["description"] == PARAM_DESCRIPTIONS[kind] != "", kind

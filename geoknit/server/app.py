@@ -132,6 +132,9 @@ class ViewBody(BaseModel):
     display: Literal["text", "icon"] | None = None
     zoom: float | None = None
     offset: list[float] | None = None
+    run_mode: str | None = Field(
+        default=None, description="`auto` or `manual` (change 05); anything else answers 400"
+    )
 
 
 class WireBody(BaseModel):
@@ -299,7 +302,8 @@ def create_app(
 
     @app.patch("/api/view", tags=["graph"])
     def view(body: ViewBody) -> dict[str, Any]:
-        """Canvas view saved with the workflow: Show as Text | Icon, zoom, offset."""
+        """Canvas view saved with the workflow: Show as Text | Icon, zoom, offset, and
+        the run mode Auto | Manual (switching to Auto counts as an edit)."""
         return session.set_view({k: getattr(body, k) for k in body.model_fields_set})
 
     @app.post("/api/nodes", status_code=201, tags=["graph"])

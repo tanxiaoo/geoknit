@@ -148,6 +148,23 @@ def test_run_reports_errors_with_exit_code_1(
     assert not (tmp_path / ".geoknit").exists()
 
 
+@pytest.mark.parametrize("mode", ["manual", "auto"])
+def test_run_ignores_the_run_mode(
+    tmp_path: Path, mode: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``view.run_mode`` is for the canvas; ``geoknit run`` runs everything (change 05)."""
+    import json
+
+    path = _workflow(tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["view"]["run_mode"] = mode
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", "--no-cache", str(path)]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines()[:2] == ["--- Panel n3 ---", "HELLO"]
+    assert "1 ran · 0 from cache" in err
+
+
 def test_run_refuses_a_missing_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["run", str(tmp_path / "nope.geoknit")]) == 1
     assert "cannot open" in capsys.readouterr().err

@@ -363,11 +363,13 @@ class WorkerExecutor:
             self.on_event(Event(kind, node_id, data))
 
     # ── running ──
-    def prepare(self, mode: str = RUN_ALL, node_id: str | None = None) -> RunSnapshot:
+    def prepare(
+        self, mode: str = RUN_ALL, node_id: str | None = None, *, auto: bool = False
+    ) -> RunSnapshot:
         """Take the run's snapshot under ``lock`` (change 05, section 3): the plan,
         each node's source, kind, input and node keys, the Params values. From now
         on edits add the nodes they change to the run's superseded set; ``run``
-        must follow."""
+        must follow. ``auto`` plans an auto run (``Solver.auto_plan``)."""
         with self.lock:
             keys = compute_keys(self.graph, self.base_dir, self)
             stale = {
@@ -379,7 +381,7 @@ class WorkerExecutor:
             }
             if stale:  # a file it reads changed on disk (SPEC 6 "Out of date")
                 self.solver.invalidate(stale)
-            plan = self.solver.plan(mode, node_id)
+            plan = self.solver.auto_plan() if auto else self.solver.plan(mode, node_id)
             snapshot = RunSnapshot(
                 mode=mode,
                 plan=plan,

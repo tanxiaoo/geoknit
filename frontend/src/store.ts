@@ -17,6 +17,7 @@ import type {
   NodeState,
   NamedRamps,
   PanelView,
+  RunMode,
   RunReport,
   ServerEvent,
   Status,
@@ -172,7 +173,14 @@ export function reduceEvent(state: AppState, ev: ServerEvent): AppState {
   switch (ev.type) {
     case "states":
       return g
-        ? { ...state, graph: { ...withStates(g, ev.states), out_of_date: ev.out_of_date } }
+        ? {
+            ...state,
+            graph: {
+              ...withStates(g, ev.states),
+              out_of_date: ev.out_of_date,
+              run_mode: ev.run_mode,
+            },
+          }
         : state;
     case "started":
       return {
@@ -192,7 +200,8 @@ export function reduceEvent(state: AppState, ev: ServerEvent): AppState {
       delete paging[ev.node]; // a new result: fetched again when a Panel pages it
       return {
         ...state,
-        graph: g ? withStates(g, { [ev.node]: "done" }) : g,
+        // stale: the node changed while it ran; it stays out of date (change 05, 3)
+        graph: g ? withStates(g, { [ev.node]: ev.stale ? "out_of_date" : "done" }) : g,
         summaries: { ...state.summaries, [ev.node]: ev.outputs },
         views: { ...state.views, [ev.node]: ev.views ?? {} },
         paging,
@@ -697,6 +706,11 @@ export class Store {
 
   async setDisplay(display: Exclude<Display, "default">): Promise<void> {
     await this.mutate(() => this.api.patchView({ display }));
+  }
+
+  /** Auto | Manual (change 05): saved in the workflow's view. */
+  async setRunMode(run_mode: RunMode): Promise<void> {
+    await this.mutate(() => this.api.patchView({ run_mode }));
   }
 
   // ── running ──

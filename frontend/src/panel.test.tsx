@@ -49,6 +49,7 @@ function graphOf(nodes: NodeView[]): GraphView {
     can_undo: false,
     can_redo: false,
     recovery: false,
+    run_mode: "auto",
   };
 }
 

@@ -50,16 +50,16 @@ step 3 (view nodes). Part of release 0.1.0.
 
 ## Step 2: Auto and Manual
 
-- [ ] `view.run_mode` (`auto` when missing), `PATCH /api/view`; `run_mode` in
+- [x] `view.run_mode` (`auto` when missing), `PATCH /api/view`; `run_mode` in
       `GET /api/graph` and `states`
-- [ ] `Session`: 0.5 s wait after each result-changing edit, then an auto
+- [x] `Session`: 0.5 s wait after each result-changing edit, then an auto
       run of everything out of date or never run; a new auto run when a run
       ends and something is out of date; none after Stop; switching to Auto
       counts as an edit
-- [ ] Auto run on open (open endpoint, `geoknit file.geoknit`, and on
+- [x] Auto run on open (open endpoint, `geoknit file.geoknit`, and on
       trusting a read-only workflow) for trusted workflows only;
       `run_finished.auto`
-- [ ] Toolbar switch Auto | Manual; banner texts (`strings.ts`)
+- [x] Toolbar switch Auto | Manual; banner texts (`strings.ts`)
 
 **Done when:**
 - pytest: in Auto, a setting change runs the downstream nodes about 0.5 s

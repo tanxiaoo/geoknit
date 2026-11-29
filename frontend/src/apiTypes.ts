@@ -117,8 +117,13 @@ export interface WireJson {
   to: [string, string];
 }
 
+/** Auto runs what an edit made out of date; Manual waits for Run (change 05). */
+export type RunMode = "auto" | "manual";
+
 export interface ViewJson {
   display?: "text" | "icon";
+  /** Missing means Auto. */
+  run_mode?: RunMode;
   zoom?: number;
   offset?: [number, number];
 }
@@ -151,6 +156,7 @@ export interface GraphView {
   can_redo: boolean;
   /** An autosave from an earlier session can be restored. */
   recovery: boolean;
+  run_mode: RunMode;
 }
 
 export interface ComponentEntry {
@@ -273,11 +279,18 @@ export interface RunReport {
   cached: string[];
   failed: string[];
   skipped: string[];
+  /** Nodes changed during the run, so not run in it (change 05, section 3). */
+  superseded?: string[];
   ok: boolean;
 }
 
 export type ServerEvent =
-  | { type: "states"; states: Record<string, NodeState>; out_of_date: number }
+  | {
+      type: "states";
+      states: Record<string, NodeState>;
+      out_of_date: number;
+      run_mode: RunMode;
+    }
   | { type: "started"; node: string }
   | { type: "log"; node: string; line: string }
   | {
@@ -287,9 +300,11 @@ export type ServerEvent =
       /** Per port, the Panel view of its value (change 01, section 11). */
       views: Record<string, PanelView>;
       cached: boolean;
+      /** The node changed while it ran: it stays out of date (change 05, section 3). */
+      stale?: boolean;
     }
   | { type: "error" | "skipped"; node: string; traceback: string }
-  | { type: "run_finished"; report: RunReport | null; error?: string }
+  | { type: "run_finished"; report: RunReport | null; error?: string; auto?: boolean }
   | { type: "workflow_opened"; path: string }
   | { type: "node_changed"; node: string }
   /** A Map Layer's layer changed (style, or a Params node feeding it): redraw the Map

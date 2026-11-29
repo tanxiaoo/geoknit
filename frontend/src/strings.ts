@@ -63,6 +63,12 @@ export const strings = {
   canvasHint: "Double-click a component for settings, code and output",
   outOfDate: (n: number) => `${n} component${n === 1 ? "" : "s"} out of date`,
   changed: (what: string) => `${what} changed`,
+  runMode: "Run mode",
+  runAuto: "Auto",
+  runManual: "Manual",
+  runAutoTip: "Auto: run what an edit made out of date, half a second after it",
+  runManualTip: "Manual: nothing runs until Run",
+  autoRunning: "Running…",
 
   // trust (SPEC 11)
   untrusted: "This workflow contains Python code. Trust and allow running?",

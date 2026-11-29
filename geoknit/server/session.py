@@ -68,6 +68,13 @@ UNTRUSTED = "This workflow contains Python code. Trust and allow running?"
 RUNNING_MSG = "A run is active: stop it or wait for it to finish"
 HISTORY_LIMIT = 200
 """Undo steps kept per workflow."""
+AUTO, MANUAL = "auto", "manual"
+RUN_MODES = (AUTO, MANUAL)
+"""``view.run_mode`` (change 05, section 1); a workflow without it is in Auto."""
+AUTO_DELAY = 0.5
+"""Seconds Auto waits after a result-changing edit before it starts an auto run."""
+AUTO_RUNS = True
+"""Whether Auto starts runs at all. Tests that drive runs by hand switch it off."""
 
 
 class SessionError(Exception):
@@ -209,6 +216,14 @@ class Session:
         """Nodes open in VS Code, synced through temp files."""
         self._layer_keys: dict[str, str] = {}
         """Each Map Layer's port key at the last refresh, to send ``map_changed``."""
+        self._timer: threading.Timer | None = None
+        """Auto's wait after an edit (``AUTO_DELAY``), while it is pending."""
+        self._timer_gen = 0
+        """Bumped by each new wait, so a superseded timer that fires does nothing."""
+        self._stopped = False
+        """Stop was pressed: Auto does not restart until the next edit or open."""
+        self._closed = False
+        self.graph.subscribe(self._on_graph_change)
 
     # ── lifecycle ──
     @property
@@ -232,6 +247,9 @@ class Session:
             self._check_recovery()
 
     def close(self) -> None:
+        with self.lock:
+            self._closed = True
+            self._cancel_wait()
         self.editors.stop()
         tiles.release_files()
         if self._running:
@@ -261,7 +279,67 @@ class Session:
                 "type": "states",
                 "states": dict(self.solver.states),
                 "out_of_date": self.solver.out_of_date_count,
+                "run_mode": self.run_mode,
             }
+
+    # ── Auto (change 05, section 1) ──
+    @property
+    def run_mode(self) -> str:
+        """``auto`` or ``manual``, from the workflow's ``view`` (``auto`` when missing)."""
+        return MANUAL if self.graph.view.get("run_mode") == MANUAL else AUTO
+
+    def _on_graph_change(self, changed: set[str], removed: set[str]) -> None:
+        """The graph's listener: every edit that marks nodes out of date (settings,
+        code, ports, wires, values, delete, paste, undo/redo, recover) lands here,
+        under the lock; moves, display, groups and view never call it."""
+        if changed or removed:
+            self._edited()
+
+    def _edited(self) -> None:
+        """A result-changing edit (call under the lock): in Auto, (re)start the wait."""
+        self._stopped = False
+        if self.run_mode == AUTO:
+            self._schedule()
+
+    def _schedule(self) -> None:
+        self._cancel_wait()
+        if not AUTO_RUNS or self._closed:
+            return
+        self._timer_gen += 1
+        timer = threading.Timer(AUTO_DELAY, self._on_wait, args=(self._timer_gen,))
+        timer.daemon = True
+        self._timer = timer
+        timer.start()
+
+    def _cancel_wait(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        self._timer_gen += 1
+
+    def _on_wait(self, gen: int) -> None:
+        """The wait ended: start an auto run, unless a run is active (its end takes over)."""
+        with self.lock:
+            if gen != self._timer_gen:
+                return  # a newer edit restarted the wait
+            self._timer = None
+            self._auto_start()
+
+    def _auto_start(self) -> bool:
+        """Start an auto run of everything out of date or never run (call under the
+        lock); ``False`` when Auto does not apply or nothing is left to run."""
+        if (
+            not AUTO_RUNS
+            or self._closed
+            or self.run_mode != AUTO
+            or not self.trusted
+            or self._running
+            or self._executor is None
+            or not self.solver.auto_plan()
+        ):
+            return False
+        self._start_run(RUN_ALL, None, auto=True)
+        return True
 
     def _publish_states(self) -> None:
         self._refresh_views()
@@ -434,6 +512,7 @@ class Session:
             with self._edit():
                 apply_dict(self.graph, data, self.registry, view=True)
             self.recovery = False
+            self._edited()  # also when the autosave's view switched the run mode to Auto
             self._publish_states()
 
     # ── views ──
@@ -537,13 +616,23 @@ class Session:
         self.events.publish({"type": "worker", **self.status()})
 
     def set_view(self, changes: dict[str, Any]) -> dict[str, Any]:
-        """Canvas-wide view: ``display`` (text | icon), ``zoom``, ``offset``."""
+        """Canvas-wide view: ``display`` (text | icon), ``zoom``, ``offset``,
+        ``run_mode`` (auto | manual; switching to Auto counts as an edit)."""
         with self.lock:
             self._check_trusted()
             if "display" in changes and changes["display"] not in ("text", "icon"):
                 raise BadRequest("display must be text or icon")
+            if "run_mode" in changes and changes["run_mode"] not in RUN_MODES:
+                raise BadRequest("run_mode must be auto or manual")
+            before = self.run_mode
             self.graph.view.update(changes)
             self._autosave()
+            if self.run_mode != before:
+                if self.run_mode == AUTO:
+                    self._edited()
+                else:
+                    self._cancel_wait()
+                self.events.publish(self.states_message())
             return dict(self.graph.view)
 
     def graph_view(self) -> dict[str, Any]:
@@ -559,6 +648,7 @@ class Session:
                 "can_undo": bool(self._undo),
                 "can_redo": bool(self._redo),
                 "recovery": self.recovery,
+                "run_mode": self.run_mode,
             }
 
     def components(self) -> dict[str, Any]:
@@ -831,18 +921,22 @@ class Session:
             if node_id is not None:
                 self._node(node_id)
             self.solver.plan(mode, node_id)  # a bad mode or node answers 400 here
-            tiles.release_files()  # Windows: the run may replace or evict files the map has open
-            # The run works on a snapshot taken now, under the lock (change 05, 3).
-            snapshot = self.executor.prepare(mode, node_id)
-            self._running = True
-            self._publish_worker()
-            self._thread = threading.Thread(
-                target=self._run, args=(snapshot,), name="geoknit-run", daemon=True
-            )
-            self._thread.start()
-            return list(snapshot.plan)
+            return self._start_run(mode, node_id, auto=False)
 
-    def _run(self, snapshot: RunSnapshot) -> None:
+    def _start_run(self, mode: str, node_id: str | None, *, auto: bool) -> list[str]:
+        """Start a run's thread (call under the lock)."""
+        tiles.release_files()  # Windows: the run may replace or evict files the map has open
+        # The run works on a snapshot taken now, under the lock (change 05, 3).
+        snapshot = self.executor.prepare(mode, node_id, auto=auto)
+        self._running, self._stopped = True, False
+        self._publish_worker()
+        self._thread = threading.Thread(
+            target=self._run, args=(snapshot, auto), name="geoknit-run", daemon=True
+        )
+        self._thread.start()
+        return list(snapshot.plan)
+
+    def _run(self, snapshot: RunSnapshot, auto: bool) -> None:
         report: RunReport | None = None
         message: str | None = None
         try:
@@ -854,13 +948,21 @@ class Session:
                 self._running = False
             self._publish_states()
             self._publish_worker()
-            finished: dict[str, Any] = {"type": "run_finished"}
+            finished: dict[str, Any] = {"type": "run_finished", "auto": auto}
             finished["report"] = report_dict(report) if report is not None else None
             if message is not None:
                 finished["error"] = message
             self.events.publish(finished)
+            with self.lock:
+                # Auto takes over what is left: at once, or when a recent edit's wait
+                # ends. Not after Stop, nor after the run itself broke (it would loop).
+                if message is None and not self._stopped and self._timer is None:
+                    self._auto_start()
 
     def stop(self) -> None:
+        with self.lock:
+            self._stopped = True  # Auto waits for the next edit
+            self._cancel_wait()
         self.executor.stop()
 
     def clear_cache(self) -> bool:
@@ -912,6 +1014,7 @@ class Session:
             if not isinstance(raw, dict):
                 raise BadRequest(f"{target.name} is not a GeoKnit workflow")
             graph = graph_from_dict(raw, self.registry)
+            graph.subscribe(self._on_graph_change)
             solver = Solver(graph)
             self.graph, self.solver = graph, solver
             self.workflow_path, self._opened_bytes = target, data
@@ -924,7 +1027,15 @@ class Session:
             self.executor.attach(graph, solver, base_dir=self.base_dir)
             self.events.publish({"type": "workflow_opened", "path": self._rel(target)})
             self._publish_states()
+            self._opened()
             return self.graph_view()
+
+    def _opened(self) -> None:
+        """Opening in Auto runs everything out of date, trusted workflows only (call
+        under the lock); cache hits come back at once."""
+        self._cancel_wait()
+        self._stopped = False
+        self._auto_start()
 
     def export_py(self, path: str | None = None, overwrite: bool = False) -> dict[str, Any]:
         """The workflow as a Python script (SPEC 10); written into the project if ``path``."""
@@ -1171,7 +1282,9 @@ class Session:
         with self.lock:
             if self._opened_bytes is not None:
                 self.trust.add(self._opened_bytes)
-            self.trusted = True
+            was_trusted, self.trusted = self.trusted, True
+            if not was_trusted:  # trusting a read-only workflow counts as opening it
+                self._opened()
 
 
 __all__ = [

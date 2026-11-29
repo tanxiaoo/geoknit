@@ -122,6 +122,24 @@ def test_run_to_here_and_test_plans() -> None:
         solver.plan("sideways", rep)
 
 
+def test_auto_plan_leaves_errors_and_skips_for_an_edit() -> None:
+    """Auto runs ``out_of_date`` and ``never_run`` nodes only (change 05, section 1)."""
+    g = Graph()
+    t = _text(g, "ab")
+    rep = g.add_component(INLINE, source=REPEAT).id
+    length = g.add_component(INLINE, source=LENGTH).id
+    other = _text(g, "unrelated")
+    g.add_wire(t, "value", rep, "text")
+    g.add_wire(rep, "repeated", length, "text")
+    solver = Solver(g)
+    assert solver.auto_plan() == [t, rep, length, other]
+    solver.states.update({t: DONE, rep: "error", length: "skipped", other: OUT_OF_DATE})
+    assert solver.auto_plan() == [other]
+    assert solver.plan() == [rep, length, other]  # Run all retries them
+    g.set_value(t, "abc")  # an edit makes them out of date
+    assert solver.auto_plan() == [t, rep, length, other]
+
+
 def test_test_mode_needs_cached_inputs_and_errors_skip_downstream() -> None:
     g = Graph()
     t = _text(g, "ab")

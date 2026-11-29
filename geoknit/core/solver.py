@@ -120,6 +120,17 @@ class Solver:
             return self.graph.topological_order(wanted)
         return [n for n in self.graph.topological_order() if n in wanted]
 
+    def auto_plan(self) -> list[str]:
+        """An auto run's plan (change 05, section 1): Run all over the nodes that are
+        ``out_of_date`` or ``never_run``. Nodes in ``error`` or ``skipped`` wait until
+        an edit makes them out of date, so Auto never retries them in a loop."""
+        wanted = {
+            n
+            for n in self.graph.nodes
+            if not self._is_view(n) and self.states.get(n, NEVER_RUN) in (NEVER_RUN, OUT_OF_DATE)
+        }
+        return self._order(wanted)
+
     def plan(self, mode: str = RUN_ALL, node_id: str | None = None) -> list[str]:
         """Node ids to execute, in topological order."""
         if mode == RUN_ALL:

@@ -67,6 +67,7 @@ function graphOf(nodes: NodeView[], wires: GraphView["workflow"]["wires"] = []):
     can_undo: false,
     can_redo: false,
     recovery: false,
+    run_mode: "auto",
   };
 }
 

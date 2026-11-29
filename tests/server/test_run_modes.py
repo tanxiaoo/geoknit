@@ -11,6 +11,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from geoknit.core.executor import RunReport
+from geoknit.runtime import client as client_module
 from geoknit.server import session as session_module
 from geoknit.server.session import Session
 from tests.conftest import SYNTHETIC, load_make_data
@@ -320,3 +322,115 @@ def test_a_workflow_named_on_the_command_line_runs_in_auto(
 
 def test_auto_runs_are_off_in_the_other_server_tests() -> None:
     assert session_module.AUTO_RUNS is False
+
+
+CRASHED = "the worker process stopped unexpectedly (exit code"
+
+
+@pytest.mark.usefixtures("auto_runs")
+def test_a_worker_that_dies_at_the_start_does_not_loop_auto(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worker fails before the first node: the plan's nodes become ``error``,
+    so Auto does not start the same run again and again."""
+    session = _session(client)
+    rec = Recorder(session, monkeypatch)
+    calls = {"n": 0}
+
+    def crash() -> None:
+        calls["n"] += 1
+        raise client_module._Crashed
+
+    monkeypatch.setattr(session.executor, "_ensure_ready", crash)
+    _mode(client, "manual")
+    a = _add(client, "inline", source=SOURCE.replace("pause = 0.5", "pause = 0"))
+    _mode(client, "auto")
+    rec.wait("run_finished")
+    time.sleep(1.5)
+    assert calls["n"] == 1 and len(rec.finished()) == 1
+    assert rec.finished()[0]["report"]["failed"] == [a]
+    assert _states(client) == {a: "error"}
+    assert client.get(f"/api/nodes/{a}/output").json()["error"].startswith(CRASHED)
+
+
+@pytest.mark.usefixtures("auto_runs")
+def test_a_run_that_does_nothing_does_not_restart_auto(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _session(client)
+    rec = Recorder(session, monkeypatch)
+    ex = session.executor
+
+    def nothing(mode: str, node_id: str | None = None, *, snapshot: Any = None) -> RunReport:
+        ex.cancel(snapshot)
+        return RunReport()
+
+    monkeypatch.setattr(ex, "run", nothing)
+    _add(client, "inline", source=SOURCE.replace("pause = 0.5", "pause = 0"))
+    rec.wait("run_finished")
+    time.sleep(1.5)
+    assert len(rec.finished()) == 1 and rec.runs_started() == 1
+
+
+@pytest.mark.usefixtures("auto_runs")
+def test_a_child_of_a_failed_node_outside_the_plan_is_skipped(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An auto run leaves an ``error`` node out; its child is skipped because of
+    it, not told to run it first."""
+    session = _session(client)
+    rec = Recorder(session, monkeypatch)
+    _mode(client, "manual")
+    broken = _add(client, "inline", source=FAILING)
+    child = _add(client, "inline", source=ADD.replace("pause = 0.5", "pause = 0"))
+    assert _wire(client, broken, "y", child, "x").status_code == 201  # type: ignore[attr-defined]
+    _run_by_hand(client, rec)
+    assert _states(client) == {broken: "error", child: "skipped"}
+    _mode(client, "auto")
+    assert client.patch(f"/api/nodes/{child}", json={"settings": {"k": 2}}).status_code == 200
+    rec.wait("run_finished", 2)
+    report = rec.finished()[-1]["report"]
+    assert report["skipped"] == [child] and report["failed"] == [], report
+    assert _states(client) == {broken: "error", child: "skipped"}
+    error = client.get(f"/api/nodes/{child}/output").json()["error"]
+    assert error == f"skipped: upstream {broken} failed"
+
+
+def test_stop_right_as_a_run_starts_is_not_lost(client: TestClient) -> None:
+    """Stop between taking the snapshot and the runner starting still stops it."""
+    session = _session(client)
+    a = _add(client, "inline", source=SOURCE.replace("pause = 0.5", "pause = 0"))
+    ex = session.executor
+    snapshot = ex.prepare()
+    ex.stop()
+    report = ex.run(snapshot=snapshot)
+    assert report.ran == [] and report.cached == []
+    assert _states(client)[a] != "done"
+    # the executor is usable again
+    with session.lock:
+        assert ex.run().ran == [a]
+
+
+def test_wait_covers_the_follow_up_auto_run(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``Session.wait`` returns after the auto run Auto starts when a run ends, and
+    its timeout bounds the whole wait."""
+    session = _session(client)
+    rec = Recorder(session, monkeypatch)
+    _mode(client, "manual")
+    a = _add(client, "inline", source=SOURCE.replace("pause = 0.5", "pause = 1.5"))
+    _mode(client, "auto")
+    monkeypatch.setattr(session_module, "AUTO_RUNS", True)
+    assert client.post("/api/run", json={}).status_code == 202
+    rec.wait("started", node=a)
+    # an edit during the run: its wait ends while the run is active, so the run's
+    # end starts the follow-up auto run
+    assert client.patch(f"/api/nodes/{a}", json={"settings": {"k": 2}}).status_code == 200
+    began = time.monotonic()
+    session.wait(0.1)
+    assert time.monotonic() - began < 1 and session.running
+    session.wait(60)
+    assert not session.running
+    assert [m["auto"] for m in rec.finished()] == [False, True]
+    assert _states(client) == {a: "done"}

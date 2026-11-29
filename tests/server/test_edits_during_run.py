@@ -124,6 +124,41 @@ def test_setting_change_of_the_running_node(client: TestClient, project: Path) -
     assert client.get(f"/api/nodes/{c}/output").json()["outputs"]["y"] == "4"  # 1 + 2 + 1
 
 
+SLOW_ERROR = """# geoknit: component
+# name: Slow Error
+# category: Script
+# outputs:
+#   y: Number
+
+# --- settings ---
+k = 1
+
+# --- code ---
+import time
+print("slow start")
+time.sleep(1)
+raise ValueError("boom")
+"""
+
+
+def test_error_of_a_node_changed_while_it_runs_stays_out_of_date(client: TestClient) -> None:
+    """A component error whose node's key changed meanwhile: the Output shows the
+    error, the node stays out of date, and the event says so (``stale``)."""
+    a = _add(client, "inline", source=SLOW_ERROR)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        _run(client, ws)
+        _wait_for(ws, "log", a)
+        assert client.patch(f"/api/nodes/{a}", json={"settings": {"k": 2}}).status_code == 200
+        events = collect_until_finished(ws)
+    i = next(i for i, e in enumerate(events) if e["type"] == "error" and e["node"] == a)
+    assert events[i]["stale"] is True and "boom" in events[i]["traceback"]
+    after = events[i + 1]  # right after it, so the browser shows the right state
+    assert after["type"] == "states" and after["states"][a] == "out_of_date", events[i:]
+    assert _states(client) == {a: "out_of_date"}
+    assert "boom" in client.get(f"/api/nodes/{a}/output").json()["error"]
+
+
 def test_delete_the_running_node_then_undo(client: TestClient) -> None:
     a, b, c = _chain(client, pause=1.5)
     panel = _add(client, "param/panel")

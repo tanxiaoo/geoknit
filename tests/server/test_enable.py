@@ -215,10 +215,19 @@ def test_disabling_the_running_node_keeps_it_disabled(
     assert client.post("/api/run", json={}).status_code == 202
     rec.wait("started", node=a)
     assert client.patch(f"/api/nodes/{a}", json={"enabled": False}).status_code == 200
+    assert _states(client)[a] == "disabled"  # at once, while it still runs
     rec.wait("run_finished")
     report = rec.finished()[0]["report"]
     assert report["ok"] and report["superseded"] == [b], report
     assert _states(client) == {a: "disabled", b: "skipped"}
+    # its result arrives stale, and a ``states`` event right after keeps it disabled
+    with rec._cond:
+        events = [m for _, m in rec.events]
+    i = next(i for i, m in enumerate(events) if m["type"] == "done" and m["node"] == a)
+    assert events[i]["stale"] is True
+    after = events[i + 1]
+    assert after["type"] == "states", events[i:]
+    assert after["states"][a] == "disabled" and after["states"][b] == "skipped"
     assert client.patch(f"/api/nodes/{a}", json={"enabled": True}).status_code == 200
     assert client.post("/api/run", json={}).status_code == 202
     rec.wait("run_finished", 2)

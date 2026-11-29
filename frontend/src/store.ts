@@ -220,7 +220,12 @@ export function reduceEvent(state: AppState, ev: ServerEvent): AppState {
       delete views[ev.node];
       return {
         ...state,
-        graph: g ? withStates(g, { [ev.node]: ev.type === "error" ? "error" : "skipped" }) : g,
+        // stale: the node changed while it ran; it stays out of date (change 05, 3)
+        graph: g
+          ? withStates(g, {
+              [ev.node]: ev.stale ? "out_of_date" : ev.type === "error" ? "error" : "skipped",
+            })
+          : g,
         errors: { ...state.errors, [ev.node]: ev.traceback },
         summaries,
         views,

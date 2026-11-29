@@ -217,6 +217,8 @@ def node_from_dict(raw: dict[str, Any], library: ComponentLibrary | None = None)
     node.position = list(raw.get("position", [0, 0]))
     node.display = raw.get("display", "default")
     node.extra = {k: v for k, v in raw.items() if k not in _NODE_KEYS}
+    if "enabled" in raw and not isinstance(raw["enabled"], bool):
+        raise WorkflowError(f'node "{node.id}": "enabled" must be true or false')
     if raw.get("enabled") is False:
         if not node.can_disable:
             raise WorkflowError(f'node "{node.id}": {DISABLE_PARAMS_MSG}')

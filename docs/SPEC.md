@@ -587,7 +587,10 @@ JSON, UTF-8, sorted keys, 2-space indent, so it diffs well in git.
   Component nodes always have `display`.
 - **`enabled`**: `"enabled": false` on a component, Map Layer or Map Viewer
   disables it (section 6, "Disabled nodes"). The key is written only for a
-  disabled node, so files saved before change 05 keep their bytes. On a
+  disabled node, so files saved before change 05 keep their bytes: `true` is
+  the default and is not written (a hand-written `"enabled": true` is dropped
+  on save). Any value other than `true` or `false` is refused on load
+  (`node "n3": "enabled" must be true or false`). On a
   Params node other than Map Layer and Map Viewer it is refused on load,
   naming the node (`node "n3": Params nodes cannot be disabled`).
 - **`view.run_mode`**: `auto` or `manual` (section 6, "Run modes"). A
@@ -693,7 +696,9 @@ Run:
 ### Run commands
 
 - **Run**: every node that is not `done` (out of date, never run, error,
-  skipped), in topological order. A node whose upstream failed is `skipped`.
+  skipped), in topological order. A node whose upstream failed is `skipped`,
+  also when that upstream node is not in this run's plan (an auto run leaves
+  `error` and `skipped` nodes out): "skipped: upstream <id> failed".
 - **Run to here**: this node and the upstream nodes it needs.
 - **Test** (component window): this node only, using cached inputs; errors
   if an input has no cached result yet.
@@ -730,7 +735,10 @@ switched in the canvas toolbar (section 8) or with `PATCH /api/view`.
   press Stop.
 - If a run is active when the wait ends, nothing starts: when that run
   ends (finished or failed), Auto starts a new run for whatever is out of
-  date, at once, or after the wait if an edit is still recent.
+  date, at once, or after the wait if an edit is still recent. A run that
+  broke (an exception in the server) or did nothing with its plan (no node
+  ran, came from the cache, failed, was skipped or superseded) does not
+  start one, so Auto never restarts in a loop.
 - **Opening a workflow in Auto** starts an auto run of everything out of
   date or never run, as Grasshopper does when it opens a definition; cache
   hits come back at once. This covers `POST /api/workflow/open`, a file named
@@ -780,7 +788,15 @@ A run works on a snapshot taken when it starts, so edits never wait for it:
   shows what ran. An edit that invalidates the running node does not change
   its shown state: it stays `running` until the key check.
 - A node disabled while it runs shows `disabled` at once; its result is still
-  cached when it arrives.
+  cached when it arrives, and it keeps `disabled` (or `skipped`, when a node
+  upstream was disabled). A component error that arrives for a node whose
+  key changed, or that was disabled, while it ran is shown in its Output but
+  leaves it `out_of_date` (`disabled` / `skipped`). Such `done` and `error`
+  events carry `stale: true` and are followed by a `states` event.
+- A Stop sent while a run is starting (before its first node) still stops
+  it. If the worker process dies before the first node, every node of the
+  plan becomes `error` "the worker process stopped unexpectedly (exit code
+  …)", so Auto does not start the same run again.
 - **Still refused during a run** (`409` "A run is active: stop it or wait for
   it to finish"): a second Run or Test, opening another workflow, Clear cache
   (it deletes files the run may read) and Save as into another folder (it
@@ -2004,7 +2020,8 @@ Details:
   every edit and after each run; `started`, `log {line}`, `done {outputs,
   views, cached}` (`outputs: {port: summary}`, `views: {port: view}`),
   `error {traceback}`, `skipped {traceback}` per node, each with `node`
-  (`done` also `stale: true` when the node's key changed during the run);
+  (`done` and `error` also `stale: true` when the node's key changed, or it
+  was disabled or deleted, during the run; a `states` event follows);
   `states` also carries `run_mode`;
   `run_finished {report: {ran, cached, failed, skipped, superseded, disabled,
   ok}, auto}` (`auto` true for a run Auto started; `superseded` the nodes not

@@ -19,6 +19,7 @@ import hashlib
 import json
 import platform
 import threading
+import time
 from collections.abc import Iterable, Iterator
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -149,6 +150,12 @@ def report_dict(report: RunReport) -> dict[str, Any]:
     }
 
 
+def _progressed(report: RunReport) -> bool:
+    """The run did something with its plan (a node ran, came from the cache, failed,
+    was skipped or superseded)."""
+    return bool(report.ran or report.cached or report.failed or report.skipped or report.superseded)
+
+
 def _locked_style(
     cache: DiskCache,
     key: str,
@@ -271,14 +278,29 @@ class Session:
         return self._running
 
     def wait(self, timeout: float | None = None) -> None:
-        """Wait for the current run to finish (for tests and the CLI)."""
-        thread = self._thread
-        if thread is not None:
-            thread.join(timeout)
+        """Wait for the current run to finish, and for the auto run Auto starts right
+        after it (for tests and the CLI); ``timeout`` bounds the whole wait."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            with self.lock:
+                thread = self._thread
+            if thread is None:
+                return
+            left = None if deadline is None else max(0.0, deadline - time.monotonic())
+            thread.join(left)
+            if thread.is_alive():
+                return  # timed out
+            with self.lock:
+                if self._thread is thread:  # no follow-up run started from its end
+                    return
 
     # ── events ──
     def _on_event(self, e: Event) -> None:
         self.events.publish({"type": e.kind, "node": e.node_id, **e.data})
+        if e.data.get("stale"):
+            # the node changed or was disabled while it ran: its state is not the
+            # event's (``out_of_date``, ``disabled`` or ``skipped``), so say it
+            self.events.publish(self.states_message())
 
     def states_message(self) -> dict[str, Any]:
         with self.lock:
@@ -979,12 +1001,18 @@ class Session:
         tiles.release_files()  # Windows: the run may replace or evict files the map has open
         # The run works on a snapshot taken now, under the lock (change 05, 3).
         snapshot = self.executor.prepare(mode, node_id, auto=auto)
-        self._running, self._stopped = True, False
-        self._publish_worker()
-        self._thread = threading.Thread(
+        thread = threading.Thread(
             target=self._run, args=(snapshot, auto), name="geoknit-run", daemon=True
         )
-        self._thread.start()
+        self._running, self._stopped = True, False
+        try:
+            thread.start()
+        except BaseException:
+            self._running = False
+            self.executor.cancel(snapshot)
+            raise
+        self._thread = thread  # started first, so ``wait`` can always join it
+        self._publish_worker()
         return list(snapshot.plan)
 
     def _run(self, snapshot: RunSnapshot, auto: bool) -> None:
@@ -1006,8 +1034,15 @@ class Session:
             self.events.publish(finished)
             with self.lock:
                 # Auto takes over what is left: at once, or when a recent edit's wait
-                # ends. Not after Stop, nor after the run itself broke (it would loop).
-                if message is None and not self._stopped and self._timer is None:
+                # ends. Not after Stop, nor after the run itself broke or did nothing
+                # at all (it would loop).
+                if (
+                    message is None
+                    and report is not None
+                    and _progressed(report)
+                    and not self._stopped
+                    and self._timer is None
+                ):
                     self._auto_start()
 
     def stop(self) -> None:

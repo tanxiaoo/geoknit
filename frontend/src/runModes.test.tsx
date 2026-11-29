@@ -145,4 +145,17 @@ describe("done events", () => {
     expect(s.graph?.nodes.n1.state).toBe("out_of_date");
     expect(s.summaries.n1).toEqual({ y: "2" });
   });
+
+  test("a stale error leaves the node out of date, with the error in its Output", () => {
+    let s = reduceEvent(start, { type: "started", node: "n1" });
+    s = reduceEvent(s, { type: "error", node: "n1", traceback: "boom", stale: true });
+    expect(s.graph?.nodes.n1.state).toBe("out_of_date");
+    expect(s.errors.n1).toBe("boom");
+  });
+
+  test("a current error makes the node error", () => {
+    let s = reduceEvent(start, { type: "started", node: "n1" });
+    s = reduceEvent(s, { type: "error", node: "n1", traceback: "boom" });
+    expect(s.graph?.nodes.n1.state).toBe("error");
+  });
 });

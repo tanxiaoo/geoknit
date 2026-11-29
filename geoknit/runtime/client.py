@@ -369,7 +369,10 @@ class WorkerExecutor:
         """Take the run's snapshot under ``lock`` (change 05, section 3): the plan,
         each node's source, kind, input and node keys, the Params values. From now
         on edits add the nodes they change to the run's superseded set; ``run``
-        must follow. ``auto`` plans an auto run (``Solver.auto_plan``)."""
+        must follow (or ``cancel``). ``auto`` plans an auto run (``Solver.auto_plan``).
+
+        The worker counts as running from here, so a Stop between ``prepare`` and
+        ``run`` (from another thread) is not lost: ``run`` then ends at once."""
         with self.lock:
             keys = compute_keys(self.graph, self.base_dir, self)
             stale = {
@@ -382,20 +385,38 @@ class WorkerExecutor:
             if stale:  # a file it reads changed on disk (SPEC 6 "Out of date")
                 self.solver.invalidate(stale)
             plan = self.solver.auto_plan() if auto else self.solver.plan(mode, node_id)
+            planned = set(plan)
             snapshot = RunSnapshot(
                 mode=mode,
                 plan=plan,
                 keys=keys,
                 nodes={nid: self._snap_node(nid, keys) for nid in plan},
                 ready={n for n, state in self.solver.states.items() if state == DONE},
+                failed={
+                    n: state
+                    for n, state in self.solver.states.items()
+                    if state in (ERROR, SKIPPED) and n not in planned
+                },
                 views={n for n, v in self.graph.nodes.items() if v.is_view},
                 guard=RunGuard(plan, snapshot_parents(self.graph, plan)),
                 disabled=self.solver.disabled_order(),
             )
             self.refresh_views(keys)
+            with self._lock:
+                if self._running:
+                    raise RuntimeError("a run is active")
+                self._running, self._stop_requested = True, False
             self._guard = snapshot.guard
             self._live = (snapshot.guard.generation, keys)
             return snapshot
+
+    def cancel(self, snapshot: RunSnapshot) -> None:
+        """Drop a prepared snapshot that will not be run (``run`` was never called)."""
+        with self.lock:
+            if self._guard is snapshot.guard:
+                self._guard, self._live = None, None
+        with self._lock:
+            self._running, self._stop_requested = False, False
 
     def _snap_node(self, nid: str, keys: GraphKeys) -> NodeRun:
         g, node = self.graph, self.graph.nodes[nid]
@@ -452,15 +473,27 @@ class WorkerExecutor:
         report = RunReport(disabled=list(snapshot.disabled))
         values = dict(snapshot.keys.values)
         outcomes: dict[str, str] = {}
-        with self._lock:
-            self._running, self._stop_requested = True, False
         try:
             try:
                 self._ensure_ready()
                 for key, value in values.items():
                     self._send(p.PutValue(key, value))
-            except (_Stopped, _Crashed):
+            except _Stopped:
                 self._recover()
+                return report
+            except _Crashed:
+                # The worker died before the first node: the plan's nodes fail, so
+                # Auto, which leaves ``error`` nodes out, does not start it again.
+                message = self._crash_message()
+                self._recover()
+                for nid in snapshot.plan:
+                    with self.lock:
+                        superseded = snapshot.guard.check(nid)
+                    if superseded:
+                        report.superseded.append(nid)
+                    else:
+                        run = snapshot.nodes[nid]
+                        self._finish_error(run, message, ERROR, outcomes, report, check=True)
                 return report
             for nid in snapshot.plan:
                 go = self._run_node(snapshot, snapshot.nodes[nid], values, outcomes, report)
@@ -498,6 +531,10 @@ class WorkerExecutor:
         except (_Stopped, _Crashed):
             pass  # the next node's run finds the worker gone and recovers
 
+    def _crash_message(self) -> str:
+        code = self._proc.exitcode if self._proc is not None else None
+        return f"the worker process stopped unexpectedly (exit code {code})"
+
     def _recover(self) -> None:
         with self._lock:
             self._kill()
@@ -517,6 +554,8 @@ class WorkerExecutor:
                 return outcomes[n]
             if n in snapshot.views:
                 return self.solver.states.get(n)
+            if n in snapshot.failed:  # failed before this run, which left it out
+                return snapshot.failed[n]
             return DONE if n in snapshot.ready else None
 
         failed = next(
@@ -594,8 +633,7 @@ class WorkerExecutor:
             self._recover()
             return False
         except _Crashed:
-            code = self._proc.exitcode if self._proc is not None else None
-            message = f"the worker process stopped unexpectedly (exit code {code})"
+            message = self._crash_message()
             self._finish_error(run, message, ERROR, outcomes, report, check=True)
             self._recover()
             self._ensure_ready()
@@ -624,15 +662,18 @@ class WorkerExecutor:
         views_ = {port: o["view"] for port, o in msg.outputs.items()}
         with self.lock:
             exists = nid in self.graph.nodes
-            # disabled during the run (it or a node upstream): it keeps that state
-            current = self._is_current(run) and nid not in self.solver.off
+            off = nid in self.solver.off
+            current = self._is_current(run) and not off
             if exists:
                 self.summaries[nid], self.views[nid] = summaries, views_
                 if current:
                     self.solver.states[nid] = DONE
                     self._done_ports[nid] = dict(run.ports)
                 else:
-                    self.solver.states[nid] = OUT_OF_DATE
+                    # disabled during the run (it or a node upstream): it keeps
+                    # ``disabled`` / ``skipped``; otherwise it stays out of date
+                    if not off:
+                        self.solver.states[nid] = OUT_OF_DATE
                     self._done_ports.pop(nid, None)
                     self._path_changed(run)
             outcomes[nid] = DONE
@@ -693,18 +734,25 @@ class WorkerExecutor:
         check: bool = False,
     ) -> None:
         """``error`` or ``skipped``. With ``check`` (a component's own error), a node
-        whose key changed meanwhile stays out of date instead."""
+        whose key changed meanwhile stays out of date instead; a node disabled
+        meanwhile (it or a node upstream) keeps ``disabled`` / ``skipped``. Either
+        way, and for a deleted node, the event carries ``stale: true``."""
         nid = run.id
         with self.lock:
-            if nid in self.graph.nodes:
-                stale = check and not self._is_current(run)
-                self.solver.states[nid] = OUT_OF_DATE if stale else state
+            stale = nid not in self.graph.nodes
+            if not stale:
+                off = nid in self.solver.off
+                stale = off or (check and not self._is_current(run))
+                if not off:
+                    self.solver.states[nid] = OUT_OF_DATE if stale else state
                 self.errors[nid] = message
                 for store in (self.summaries, self.views, self._done_ports):
                     store.pop(nid, None)
             outcomes[nid] = state
             (report.skipped if state == SKIPPED else report.failed).append(nid)
-            self._emit("skipped" if state == SKIPPED else "error", nid, traceback=message)
+            extra = {"stale": True} if stale else {}
+            kind = "skipped" if state == SKIPPED else "error"
+            self._emit(kind, nid, traceback=message, **extra)
 
 
 @dataclass
@@ -740,6 +788,9 @@ class RunSnapshot:
     nodes: dict[str, NodeRun]
     ready: set[str]
     """Nodes ``done`` when the run started."""
+    failed: dict[str, str]
+    """Nodes outside the plan in ``error`` or ``skipped`` when the run started: their
+    children are skipped ("upstream … failed"), not told to run them first."""
     views: set[str]
     """View nodes (never run; their state follows their sources)."""
     guard: RunGuard

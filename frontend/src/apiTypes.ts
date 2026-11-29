@@ -315,7 +315,14 @@ export type ServerEvent =
       /** The node changed while it ran: it stays out of date (change 05, section 3). */
       stale?: boolean;
     }
-  | { type: "error" | "skipped"; node: string; traceback: string }
+  | {
+      type: "error" | "skipped";
+      node: string;
+      traceback: string;
+      /** The node changed, or was disabled, while it ran: it stays out of date
+       * (a `states` event follows with its state; change 05, section 3). */
+      stale?: boolean;
+    }
   | { type: "run_finished"; report: RunReport | null; error?: string; auto?: boolean }
   | { type: "workflow_opened"; path: string }
   | { type: "node_changed"; node: string }

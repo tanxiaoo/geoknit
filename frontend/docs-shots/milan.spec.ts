@@ -24,7 +24,11 @@ async function api(page: Page, method: string, path: string, data?: unknown): Pr
 }
 
 async function runAndWait(page: Page): Promise<void> {
-  await page.getByTestId("run").click();
+  // In Auto (change 05) opening the workflow already started a run; press Run only if idle.
+  const g0 = (await api(page, "GET", "/api/graph")) as Graph;
+  if (!g0.running && (await page.getByTestId("run").isVisible())) {
+    await page.getByTestId("run").click();
+  }
   await expect
     .poll(
       async () => {

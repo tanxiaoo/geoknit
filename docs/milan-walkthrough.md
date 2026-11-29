@@ -49,7 +49,7 @@ it opens read-only until you click **Trust**.
   grey Number, indigo Colormap, magenta Layer. The legend at the bottom lists
   them all.
 
-The banner says *11 components out of date*: nothing has run yet. (It
+Before anything has run, the banner counts *11 components out of date*. (It
 counts components only: inputs, Panels, the Map Layer and the Map Viewer are
 never counted.)
 
@@ -75,8 +75,12 @@ help reading.
 
 ## 2. Run it
 
-Click **Run**. Each node shows its state while it works; the first run takes
-about a minute on a laptop, most of it predicting 64 bands over the city.
+The workflow is in **Auto** (the *Auto | Manual* switch next to the banner):
+as soon as you trust it, GeoKnit runs everything that is out of date, and
+after each change it runs again what the change affected. In **Manual**
+nothing runs until you click **Run**. Each node shows its state while it
+works; the first run takes about a minute on a laptop, most of it predicting
+64 bands over the city.
 
 ![After Run](img/milan/02-ran.png)
 
@@ -96,8 +100,8 @@ The yellow **Panel** shows the accuracy table:
 Your numbers can differ slightly if your data files differ; with the same
 files and seeds they are the same on every run and every machine.
 
-Every result is now in the cache (`examples/milan_imd/.geoknit/cache/`). Press
-**Run** again: nothing runs, everything is *cached*.
+Every result is now in the cache (`examples/milan_imd/.geoknit/cache/`). Open
+the workflow again: the run finishes at once, everything is *cached*.
 
 ## 3. Look inside a component
 
@@ -176,9 +180,9 @@ set to dark, the basemap (*Auto*) follows it:
 
 ## 5. Change something
 
-Try a different model size: drag the **n_trees** slider to 100 and press
-**Run**. Only Random Forest and what depends on it (Predict Raster, Write
-Raster, Regression Accuracy) run again; reading the rasters and sampling come
+Try a different model size: drag the **n_trees** slider to 100 and let go
+(in Manual, then press **Run**). Only Random Forest and what depends on it
+(Predict Raster, Write Raster, Regression Accuracy) run again; reading the rasters and sampling come
 from the cache, and the Map Viewer redraws the new prediction. The banner
 always tells you how many components are out of date.
 

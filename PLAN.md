@@ -153,7 +153,7 @@ review its plan before it writes code.
 - [ ] Publish `geoknit` 0.1.0 to PyPI, GitHub release
 
 > Before publishing: changes 01–03, 05 and the 0.1.0 set of change 04 in
-> `docs/changes/`.
+> `docs/changes/` (all done and merged into `docs/SPEC.md`).
 
 **Done when:**
 - exported synthetic script run with plain Python gives exactly the same metrics as GeoKnit (CI)

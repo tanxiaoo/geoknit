@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { FALLBACK_COLOR_VALUE } from "../../palettes";
-import { store } from "../../store";
+import { store, useParamWindow } from "../../store";
 import { strings } from "../../strings";
 import { needsRun } from "../../types";
 import { Port } from "./Port";
@@ -26,6 +26,7 @@ export function ColorNode({ id, data, selected }: NodeProps<GkNode>) {
   const view = data.view;
   const hex = typeof view.value === "string" ? view.value : FALLBACK_COLOR_VALUE;
   const [open, setOpen] = useState(false);
+  useParamWindow(id, useCallback(() => setOpen(true), []));
   const state = view.state ?? "never_run";
   return (
     <div

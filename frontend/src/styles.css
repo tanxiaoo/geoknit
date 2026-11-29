@@ -985,6 +985,68 @@ button:disabled {
 .gk-menu button:hover {
   background: var(--gk-hover-bg);
 }
+.gk-radial {
+  position: absolute;
+  z-index: 30;
+  width: 0;
+  height: 0;
+}
+.gk-radial-item {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 76px;
+  padding: 6px 4px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--gk-line);
+  border-radius: 10px;
+  background: var(--gk-app-bg);
+  box-shadow: 0 4px 12px var(--gk-shadow-popover);
+  color: var(--gk-ink);
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.gk-radial-item:hover {
+  background: var(--gk-hover-bg);
+}
+.gk-radial-item[aria-disabled="true"] {
+  color: var(--gk-muted);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.gk-radial-item[aria-disabled="true"]:hover {
+  background: var(--gk-app-bg);
+}
+.gk-help {
+  width: 280px;
+  max-width: calc(100vw - 32px);
+}
+.gk-help-title {
+  margin: 2px 4px 4px;
+  font-weight: 600;
+}
+.gk-help-description {
+  margin: 0 4px 6px;
+  color: var(--gk-ink-soft);
+}
+.gk-help-ports .gk-menu-heading {
+  margin: 6px 4px 2px;
+}
+.gk-help-ports li {
+  padding: 2px 4px;
+  cursor: default;
+}
+.gk-help-ports li:hover {
+  background: transparent;
+}
+.gk-help-ports .gk-muted {
+  padding: 2px 4px;
+}
 .gk-slider-window {
   top: 36px;
   left: 0;

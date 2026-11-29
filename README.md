@@ -64,11 +64,12 @@ geoknit examples/synthetic/imd.geoknit      # opens the browser
 1. GeoKnit asks *"This workflow contains Python code. Trust and allow
    running?"*. A workflow that was not saved on your machine opens
    read-only until you click **Trust**.
-2. Click **Run** (top right). Each component shows its state as it runs; when
-   they are done, the yellow Panel on the right shows the accuracy metrics
-   (n, RMSE, MAE, R², bias).
-3. Change the *n_trees* slider and press **Run** again: only the model and
-   what depends on it run again.
+2. The workflow is in **Auto** (the *Auto | Manual* switch above the canvas),
+   so it runs as soon as you trust it; in Manual, click **Run** (top right).
+   Each component shows its state as it runs; when they are done, the yellow
+   Panel on the right shows the accuracy metrics (n, RMSE, MAE, R², bias).
+3. Change the *n_trees* slider and let go: only the model and what depends
+   on it run again.
 4. Double-click any component to see its settings, its code and its output.
 
 Press Ctrl+C in the terminal to stop GeoKnit.

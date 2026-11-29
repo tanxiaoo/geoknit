@@ -3,7 +3,7 @@
 // Every edit goes to the API and is followed by a fresh GET /api/graph, so the
 // canvas always shows what the server holds (it is local and cheap).
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, api as defaultApi, type Api } from "./api";
 import type {
   ComponentEntry,
@@ -80,6 +80,9 @@ export interface AppState {
   colormapNode: string | null;
   /** The Map Layer whose style window is open (change 03, section 3). */
   layerNode: string | null;
+  /** A Slider, Number, Value List or Color Swatch asked to open its own window (the
+   * radial menu's Settings / Code, change 05 section 4); the node takes and clears it. */
+  paramWindow: string | null;
   /** The named colormap ramps (`GET /api/colormaps`), loaded when a Colormap node needs them. */
   ramps: NamedRamps | null;
   /** The user's theme setting (`GET /api/settings`, change 02). */
@@ -117,6 +120,7 @@ export const initialState: AppState = {
   mapVersion: 0,
   colormapNode: null,
   layerNode: null,
+  paramWindow: null,
   ramps: null,
   theme: "system",
 };
@@ -468,6 +472,11 @@ export class Store {
     this.set({ layerNode: null });
   }
 
+  /** The small window of a Slider, Value List or Color Swatch, or a Number's field. */
+  openParamWindow(id: string): void {
+    this.set({ paramWindow: id });
+  }
+
   /** Test: run this component only, using cached inputs. */
   async test(id: string): Promise<void> {
     try {
@@ -809,4 +818,14 @@ export function useStore<T>(select: (s: AppState) => T, s: Store = store): T {
 export function useCategoryColour(category: string | null | undefined): string {
   const tabs = useStore((s) => s.tabs);
   return categoryColour(tabs, category);
+}
+
+/** Open a Params node's own window when the radial menu asks for it (`openParamWindow`). */
+export function useParamWindow(id: string, open: () => void): void {
+  const asked = useStore((s) => s.paramWindow === id);
+  useEffect(() => {
+    if (!asked) return;
+    store.set({ paramWindow: null });
+    open();
+  }, [asked, open]);
 }

@@ -64,6 +64,20 @@ PARAM_ICONS: dict[str, str] = {
 }
 """Icons of the Params nodes (they have no header); every kind in ``PARAMS`` has one."""
 
+PARAM_DESCRIPTIONS: dict[str, str] = {
+    "param/text": "A text value, such as a file path; double-click to edit it.",
+    "param/number": "A number typed in; double-click to edit it.",
+    "param/slider": "A number set by dragging between a minimum and a maximum.",
+    "param/toggle": "True or False; click to switch.",
+    "param/value_list": "One value chosen from a list of labelled options.",
+    "param/color": "A colour, picked or typed as hex.",
+    "param/colormap": "A colour ramp or a table of classes and colours for the map.",
+    "param/panel": "Shows the value wired into it and passes it on.",
+    "param/layer": "Styles one layer for a Map Viewer with a colormap, a colour and an opacity.",
+    "param/map": "Shows the layers wired into it on a map, in its own window.",
+}
+"""Descriptions of the Params nodes (they have no header): the Help of the radial menu."""
+
 Layout = dict[str, dict[str, list[str]]]
 
 
@@ -138,7 +152,7 @@ def param_entry(kind: str) -> dict[str, Any]:
         "category": DISPLAY_TAB if kind in VIEW_NODES else PARAMS_TAB,
         "group": None,
         "icon": PARAM_ICONS[kind],
-        "description": "",
+        "description": PARAM_DESCRIPTIONS[kind],
         "inputs": [input_view(p) for p in inputs.values()],
         "outputs": [output_view(p) for p in outputs.values()],
         "requires": [],

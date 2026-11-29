@@ -92,6 +92,19 @@ export const strings = {
   /** The right-click item of a Params node: they cannot be disabled (change 05). */
   cannotDisable: "Params nodes cannot be disabled",
   disabledHint: "Disabled: it and the nodes downstream do not run (Ctrl+E enables it)",
+  // the middle-click radial menu on a node (change 05, section 4)
+  radialMenu: "Node menu",
+  radialSettings: "Settings / Code",
+  radialShowAsText: "Show as Text",
+  radialShowAsIcon: "Show as Icon",
+  radialHelp: "Help",
+  radialNoWindow: "Text and Panel are edited on the canvas: they have no window",
+  radialToggleNoWindow: "A Boolean Toggle has no window: click it to switch",
+  radialNoDisplay: "Only components and Map Layer can be shown as text or as an icon",
+  helpNoDescription: "No description",
+  helpNoPorts: "none",
+  helpPort: (name: string, type: string, access: "item" | "list") =>
+    `${name}: ${type}, ${access === "list" ? "list" : "item"}`,
   deleteNode: "Delete",
   copy: "Copy",
   group: "Group",

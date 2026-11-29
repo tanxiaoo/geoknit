@@ -108,13 +108,13 @@ step 3 (view nodes). Part of release 0.1.0.
 
 ## Step 4: Radial menu
 
-- [ ] Middle press + release under 4 px on a node opens the menu; middle
+- [x] Middle press + release under 4 px on a node opens the menu; middle
       drag still pans (also when started on a node); `preventDefault` on the
       press
-- [ ] Items Enable/Disable, Run to here, Settings/Code, Show as Text|Icon,
+- [x] Items Enable/Disable, Run to here, Settings/Code, Show as Text|Icon,
       Help, greyed where they do not apply; icons in the registry; text in
       `strings.ts`
-- [ ] Help popover: description and ports from the node view
+- [x] Help popover: description and ports from the node view
 
 **Done when:**
 - vitest: the menu lists the five items for a component, with

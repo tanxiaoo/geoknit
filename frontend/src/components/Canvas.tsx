@@ -40,6 +40,7 @@ import { TextNode } from "./nodes/TextNode";
 import { ToggleNode } from "./nodes/ToggleNode";
 import { ValueListNode } from "./nodes/ValueListNode";
 import { Groups } from "./Groups";
+import { RadialMenu } from "./RadialMenu";
 import { SearchPopup } from "./SearchPopup";
 import { TypedEdge, type GkEdge } from "./TypedEdge";
 
@@ -179,6 +180,9 @@ interface Menu {
   group?: number;
 }
 
+/** A middle press that moves less than this (px) is a click (radial menu), not a pan. */
+const MIDDLE_CLICK_PX = 4;
+
 export function Canvas() {
   const graph = useStore((s) => s.graph);
   const flow = useReactFlow<GkNode, GkEdge>();
@@ -187,6 +191,8 @@ export function Canvas() {
   const [drag, setDrag] = useState<DragFrom | null>(null);
   const [search, setSearch] = useState<Search | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [radial, setRadial] = useState<{ x: number; y: number; nodeId: string } | null>(null);
+  const closeRadial = useCallback(() => setRadial(null), []);
   const wrapper = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
   const groups = useStore((s) => s.graph?.workflow.groups ?? NO_GROUPS);
@@ -259,6 +265,36 @@ export function Canvas() {
     const rect = wrapper.current?.getBoundingClientRect();
     return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
   };
+
+  // ── middle click on a node: the radial menu (change 05, section 4) ──
+  // React Flow pans on a middle drag, also one started on a node (`panOnDrag={[1]}`); a
+  // press and release that moved less than MIDDLE_CLICK_PX open the menu instead. The
+  // press is preventDefault-ed: no Windows autoscroll, no Linux primary-selection paste.
+  // d3-zoom stops the press and the release from propagating, so both are caught early.
+  const middle = useRef<{ x: number; y: number; nodeId: string | null } | null>(null);
+  const onMouseDownCapture = (e: React.MouseEvent) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    const el = (e.target as Element).closest(".react-flow__node");
+    middle.current = { x: e.clientX, y: e.clientY, nodeId: el?.getAttribute("data-id") ?? null };
+  };
+  useEffect(() => {
+    const onUp = (e: MouseEvent) => {
+      const m = middle.current;
+      if (e.button !== 1 || !m) return;
+      middle.current = null;
+      if (!m.nodeId || Math.hypot(e.clientX - m.x, e.clientY - m.y) >= MIDDLE_CLICK_PX) return;
+      const rect = wrapper.current?.getBoundingClientRect();
+      setMenu(null);
+      setRadial({
+        x: e.clientX - (rect?.left ?? 0),
+        y: e.clientY - (rect?.top ?? 0),
+        nodeId: m.nodeId,
+      });
+    };
+    window.addEventListener("mouseup", onUp, true);
+    return () => window.removeEventListener("mouseup", onUp, true);
+  }, []);
 
   // ── wiring ──
   const onConnectStart = useCallback(
@@ -392,6 +428,7 @@ export function Canvas() {
         }
         onMouseLeave={() => (pointer.current = null)}
         onPointerDown={hideTip}
+        onMouseDownCapture={onMouseDownCapture}
         data-testid="canvas"
       >
         <ReactFlow<GkNode, GkEdge>
@@ -429,7 +466,10 @@ export function Canvas() {
             e.preventDefault();
             setMenu({ ...local(e.clientX, e.clientY), nodeId: n.id });
           }}
-          onPaneClick={() => setMenu(null)}
+          onPaneClick={() => {
+            setMenu(null);
+            setRadial(null);
+          }}
           deleteKeyCode={["Delete", "Backspace"]}
           panOnDrag={[1]}
           selectionOnDrag
@@ -457,6 +497,14 @@ export function Canvas() {
             from={search.from}
             onPick={(e) => void pick(e)}
             onClose={() => setSearch(null)}
+          />
+        )}
+        {radial && graph?.nodes[radial.nodeId] && (
+          <RadialMenu
+            view={graph.nodes[radial.nodeId]}
+            x={radial.x}
+            y={radial.y}
+            onClose={closeRadial}
           />
         )}
         {menu && (

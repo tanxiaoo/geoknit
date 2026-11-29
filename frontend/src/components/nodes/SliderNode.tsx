@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { NodeProps } from "@xyflow/react";
-import { store } from "../../store";
+import { store, useParamWindow } from "../../store";
 import { strings } from "../../strings";
 import { needsRun } from "../../types";
 import { Port } from "./Port";
@@ -20,6 +20,7 @@ export function SliderNode({ id, data, selected }: NodeProps<GkNode>) {
   const integer = view.integer ?? false;
   const [local, setLocal] = useState(value);
   const [open, setOpen] = useState(false);
+  useParamWindow(id, useCallback(() => setOpen(true), []));
   const state = view.state ?? "never_run";
 
   useEffect(() => setLocal(value), [value]);
